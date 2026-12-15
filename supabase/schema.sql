@@ -15,6 +15,10 @@ create table if not exists public.tasks (
   manual_percent integer not null default 0 check (manual_percent >= 0 and manual_percent <= 100)
 );
 
+-- Grant schema and table privileges to API roles
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.tasks to anon, authenticated;
+
 -- Enable Row Level Security
 alter table public.tasks enable row level security;
 
