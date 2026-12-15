@@ -258,8 +258,12 @@ Deno.serve(async (req: Request) => {
     for (const ev of personalEvents) {
       if (!ev || ev.status === "cancelled" || !ev.summary) continue;
       const summary = String(ev.summary).trim();
-      // Skip our own auto-generated end-reminder markers
-      if (summary.startsWith("⏰ Ends:")) continue;
+      const desc = String(ev.description || "");
+      // Skip our own Progress Board synced events & end-reminder markers
+      if (summary.startsWith("⏰ Ends:") || desc.includes("Synced from Progress Task & Reminder Board")) {
+        skippedCount++;
+        continue;
+      }
 
       const times = parseGoogleEventTimes(ev);
       if (!times) continue;
