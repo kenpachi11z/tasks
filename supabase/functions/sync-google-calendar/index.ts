@@ -110,6 +110,10 @@ function buildCalendarEvent(task: TaskRecord) {
     description: "Synced from Progress Task & Reminder Board",
     start: { dateTime: new Date(task.start_time).toISOString() },
     end: { dateTime: new Date(task.end_time).toISOString() },
+    reminders: {
+      useDefault: false,
+      overrides: [{ method: "popup", minutes: 0 }],
+    },
   };
 }
 
