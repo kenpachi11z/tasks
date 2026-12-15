@@ -20,8 +20,8 @@ create table if not exists public.tasks (
 alter table public.tasks add column if not exists google_event_id text;
 
 -- Grant schema and table privileges to API roles
-grant usage on schema public to anon, authenticated;
-grant select, insert, update, delete on table public.tasks to anon, authenticated;
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete on table public.tasks to anon, authenticated, service_role;
 
 -- Enable Row Level Security
 alter table public.tasks enable row level security;
