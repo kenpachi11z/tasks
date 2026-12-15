@@ -1,0 +1,1175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Progress — Task & Reminder Board</title>
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            nealGreen: '#2ecc71',
+            nealTrack: '#eeeeee',
+            nealSlate: '#94a3b8',
+            nealRed: '#e74c3c',
+            pageBg: '#f5f5f5',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #f5f5f5;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      color: #1f2937;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Smooth linear bar fill matching neal.fun/progress */
+    .progress-fill {
+      transition: width 0.85s linear, background-color 0.35s ease;
+    }
+
+    /* Pulsing green LIVE indicator */
+    @keyframes livePulse {
+      0%, 100% {
+        transform: scale(1);
+        opacity: 1;
+      }
+      50% {
+        transform: scale(1.45);
+        opacity: 0.45;
+      }
+    }
+    .live-dot-ring {
+      animation: livePulse 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+
+    /* Toast entrance animation */
+    @keyframes toastIn {
+      from {
+        opacity: 0;
+        transform: translateY(12px) scale(0.97);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+    .toast-enter {
+      animation: toastIn 0.25s ease-out forwards;
+    }
+
+    /* Subtle custom range slider for manual progress mode */
+    input[type="range"].manual-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 999px;
+      background: #e5e7eb;
+      outline: none;
+    }
+    input[type="range"].manual-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #2ecc71;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+      cursor: pointer;
+    }
+    input[type="range"].manual-slider::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #2ecc71;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="min-h-screen py-6 px-3 sm:py-10 sm:px-6">
+
+  <!-- Main Centered Container -->
+  <main class="max-w-[740px] mx-auto space-y-4">
+
+    <!-- Header Card -->
+    <header class="bg-white border border-gray-200 rounded-xl px-5 py-5 sm:px-7 sm:py-6 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-gray-900">Progress</h1>
+          <p class="text-sm text-gray-500 mt-0.5">Task &amp; Reminder Board</p>
+        </div>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <!-- Alerts Toggle Button -->
+          <button
+            id="alertsToggleBtn"
+            type="button"
+            class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium border border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
+            title="Toggle Browser Notifications & Chime"
+          >
+            <span id="alertsIcon" class="text-base leading-none">🔔</span>
+            <span id="alertsLabel">Alerts: On</span>
+          </button>
+
+          <!-- New Task Button -->
+          <button
+            id="newTaskBtn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold bg-gray-900 text-white hover:bg-gray-800 active:scale-[0.98] transition-all shadow-sm cursor-pointer"
+          >
+            <span class="text-base leading-none">+</span>
+            <span>New Task</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Dynamic Task Sections Container -->
+    <div id="boardContainer" class="space-y-4">
+      <!-- Sections (Overdue, In Progress, Upcoming, Completed) are rendered here -->
+    </div>
+
+    <!-- Empty State (shown only when there are 0 tasks total) -->
+    <section
+      id="emptyState"
+      class="hidden bg-white border border-gray-200 rounded-xl px-6 py-12 text-center shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+    >
+      <div class="text-4xl mb-3">✨</div>
+      <h2 class="text-lg font-bold text-gray-900">All clear!</h2>
+      <p class="text-sm text-gray-500 mt-1 max-w-sm mx-auto">
+        Add a task with a start and end time to watch its live progress bar tick in real time.
+      </p>
+      <button
+        id="emptyNewTaskBtn"
+        type="button"
+        class="mt-5 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-semibold bg-gray-900 text-white hover:bg-gray-800 transition-colors cursor-pointer"
+      >
+        + Create your first task
+      </button>
+    </section>
+
+  </main>
+
+  <!-- Add / Edit Task Modal -->
+  <div
+    id="taskModalBackdrop"
+    class="fixed inset-0 z-50 hidden bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modalTitle"
+  >
+    <div class="bg-white border border-gray-200 rounded-2xl w-full max-w-md shadow-xl overflow-hidden">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+        <h2 id="modalTitle" class="text-lg font-bold text-gray-900">New Task</h2>
+        <button
+          id="closeModalBtn"
+          type="button"
+          class="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
+          aria-label="Close modal"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="taskForm" class="p-6 space-y-5">
+        <input type="hidden" id="taskIdInput" />
+
+        <!-- Emoji Quick-Selector -->
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">Icon</label>
+          <div id="emojiPicker" class="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <!-- Title Input -->
+        <div>
+          <label for="taskTitleInput" class="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1.5">
+            Task Title
+          </label>
+          <input
+            id="taskTitleInput"
+            type="text"
+            required
+            maxlength="80"
+            placeholder="e.g., Deep Work: ML Assignment"
+            class="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-900/15 focus:border-gray-400 transition-all"
+          />
+        </div>
+
+        <!-- Quick Presets -->
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">
+            Quick Presets
+          </label>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" data-preset="now30m" class="preset-btn text-left px-3 py-2 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 text-xs font-medium text-gray-700 transition-colors cursor-pointer">
+              ⚡ Start Now · 30m
+            </button>
+            <button type="button" data-preset="demo20s" class="preset-btn text-left px-3 py-2 rounded-lg border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/70 text-xs font-medium text-emerald-800 transition-colors cursor-pointer">
+              🎬 Demo: Starts in 20s · 2m
+            </button>
+            <button type="button" data-preset="in1h" class="preset-btn text-left px-3 py-2 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 text-xs font-medium text-gray-700 transition-colors cursor-pointer">
+              ⏳ In 1 Hour · 1h
+            </button>
+            <button type="button" data-preset="tomorrow9am" class="preset-btn text-left px-3 py-2 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 text-xs font-medium text-gray-700 transition-colors cursor-pointer">
+              🌅 Tomorrow 9 AM
+            </button>
+          </div>
+        </div>
+
+        <!-- Start & End Times -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label for="startTimeInput" class="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1.5">
+              Start Time
+            </label>
+            <input
+              id="startTimeInput"
+              type="datetime-local"
+              step="1"
+              required
+              class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-gray-900/15 focus:border-gray-400"
+            />
+          </div>
+          <div>
+            <label for="endTimeInput" class="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1.5">
+              End Time
+            </label>
+            <input
+              id="endTimeInput"
+              type="datetime-local"
+              step="1"
+              required
+              class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-gray-900/15 focus:border-gray-400"
+            />
+          </div>
+        </div>
+
+        <!-- Inline Validation Message -->
+        <p id="formError" class="hidden text-xs font-medium text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2"></p>
+
+        <!-- Form Actions -->
+        <div class="flex items-center justify-end gap-2.5 pt-2">
+          <button
+            id="cancelModalBtn"
+            type="button"
+            class="px-4 py-2 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            id="saveTaskBtn"
+            type="submit"
+            class="px-5 py-2 rounded-lg text-sm font-semibold bg-gray-900 text-white hover:bg-gray-800 active:scale-[0.98] transition-all cursor-pointer"
+          >
+            Save Task
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification Stack -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2.5 max-w-xs sm:max-w-sm w-full pointer-events-none"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // CONSTANTS & STATE
+      // =========================================================================
+      const STORAGE_KEY = 'progress_board_tasks_v1';
+      const ALERTS_KEY = 'progress_board_alerts_v1';
+      const EMOJIS = ['🧠', '💻', '📚', '🏋️', '🗓️', '☕', '🚀', '🎯', '💸', '📝'];
+
+      let tasks = [];
+      let alertsEnabled = true;
+      let completedCollapsed = false;
+      let selectedEmoji = EMOJIS[0];
+      let lastStructureSignature = '';
+
+      // DOM References
+      const boardContainer = document.getElementById('boardContainer');
+      const emptyState = document.getElementById('emptyState');
+      const alertsToggleBtn = document.getElementById('alertsToggleBtn');
+      const alertsIcon = document.getElementById('alertsIcon');
+      const alertsLabel = document.getElementById('alertsLabel');
+      const newTaskBtn = document.getElementById('newTaskBtn');
+      const emptyNewTaskBtn = document.getElementById('emptyNewTaskBtn');
+      const taskModalBackdrop = document.getElementById('taskModalBackdrop');
+      const modalTitle = document.getElementById('modalTitle');
+      const closeModalBtn = document.getElementById('closeModalBtn');
+      const cancelModalBtn = document.getElementById('cancelModalBtn');
+      const taskForm = document.getElementById('taskForm');
+      const taskIdInput = document.getElementById('taskIdInput');
+      const taskTitleInput = document.getElementById('taskTitleInput');
+      const startTimeInput = document.getElementById('startTimeInput');
+      const endTimeInput = document.getElementById('endTimeInput');
+      const emojiPicker = document.getElementById('emojiPicker');
+      const formError = document.getElementById('formError');
+      const toastContainer = document.getElementById('toastContainer');
+
+      // =========================================================================
+      // AUDIO CHIME (Web Audio API — zero external assets)
+      // =========================================================================
+      function playChime(type = 'start') {
+        if (!alertsEnabled) return;
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          const ctx = new AudioCtx();
+          const now = ctx.currentTime;
+
+          const notes = type === 'start' ? [523.25, 659.25] : [659.25, 440.0];
+          notes.forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + i * 0.12);
+            gain.gain.setValueAtTime(0.001, now + i * 0.12);
+            gain.gain.exponentialRampToValueAtTime(0.12, now + i * 0.12 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.12 + 0.35);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + i * 0.12);
+            osc.stop(now + i * 0.12 + 0.36);
+          });
+        } catch (err) {
+          // AudioContext may be blocked until first user gesture; fail silently
+        }
+      }
+
+      // =========================================================================
+      // TOAST & BROWSER NOTIFICATIONS
+      // =========================================================================
+      function showToast(title, message, accent = 'green') {
+        const colors = {
+          green: 'border-l-emerald-500',
+          red: 'border-l-red-500',
+          slate: 'border-l-slate-400',
+        };
+        const toast = document.createElement('div');
+        toast.className = `toast-enter pointer-events-auto bg-white border border-gray-200 border-l-4 ${colors[accent] || colors.green} rounded-xl shadow-lg px-4 py-3 flex items-start justify-between gap-3`;
+        toast.innerHTML = `
+          <div class="min-w-0">
+            <p class="text-sm font-bold text-gray-900 truncate">${escapeHtml(title)}</p>
+            <p class="text-xs text-gray-500 mt-0.5">${escapeHtml(message)}</p>
+          </div>
+          <button type="button" class="text-gray-400 hover:text-gray-600 text-xs font-bold leading-none p-1 cursor-pointer" aria-label="Dismiss">✕</button>
+        `;
+        const dismiss = () => {
+          toast.style.opacity = '0';
+          toast.style.transform = 'translateY(6px)';
+          toast.style.transition = 'all 0.2s ease';
+          setTimeout(() => toast.remove(), 200);
+        };
+        toast.querySelector('button').addEventListener('click', dismiss);
+        toastContainer.appendChild(toast);
+        setTimeout(dismiss, 5500);
+      }
+
+      function sendBrowserNotification(title, body) {
+        if (!alertsEnabled) return;
+        if ('Notification' in window && Notification.permission === 'granted') {
+          try {
+            new Notification(title, { body });
+          } catch (e) {
+            // Fallback already handled by in-app toast
+          }
+        }
+      }
+
+      function updateAlertsUI() {
+        if (alertsEnabled) {
+          alertsIcon.textContent = '🔔';
+          alertsLabel.textContent = 'Alerts: On';
+          alertsToggleBtn.classList.remove('bg-gray-50', 'text-gray-500');
+          alertsToggleBtn.classList.add('bg-emerald-50', 'text-emerald-800', 'border-emerald-200');
+        } else {
+          alertsIcon.textContent = '🔕';
+          alertsLabel.textContent = 'Alerts: Off';
+          alertsToggleBtn.classList.remove('bg-emerald-50', 'text-emerald-800', 'border-emerald-200');
+          alertsToggleBtn.classList.add('bg-gray-50', 'text-gray-500');
+        }
+      }
+
+      // =========================================================================
+      // PERSISTENCE & SAMPLE DATA
+      // =========================================================================
+      function saveTasks() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+        } catch (e) {
+          console.error('Failed to save tasks:', e);
+        }
+      }
+
+      function loadTasks() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw !== null) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              tasks = parsed;
+              return;
+            }
+          }
+        } catch (e) {
+          console.error('Failed to parse tasks:', e);
+        }
+
+        // First-load sample tasks
+        const now = Date.now();
+        const MIN = 60 * 1000;
+        const HR = 60 * MIN;
+        const DAY = 24 * HR;
+
+        tasks = [
+          {
+            id: generateId(),
+            title: 'Deep Work: System Design Notes',
+            emoji: '🧠',
+            createdAt: now - 2 * HR,
+            startTime: now - 15 * MIN,
+            endTime: now + 45 * MIN,
+            completed: false,
+            progressMode: 'time',
+            manualPercent: 25,
+            notifiedStart: true,
+            notifiedEnd: false,
+          },
+          {
+            id: generateId(),
+            title: 'Quick Stretch & Coffee Break',
+            emoji: '☕',
+            createdAt: now - 95 * 1000, // Created 95s ago so wait bar starts ~79% full
+            startTime: now + 25 * 1000, // Starts in 25 seconds!
+            endTime: now + 25 * 1000 + 5 * MIN, // Lasts 5 minutes
+            completed: false,
+            progressMode: 'time',
+            manualPercent: 0,
+            notifiedStart: false,
+            notifiedEnd: false,
+          },
+          {
+            id: generateId(),
+            title: 'Evening Gym Session',
+            emoji: '🏋️',
+            createdAt: now - 4 * HR,
+            startTime: now + 2 * HR,
+            endTime: now + 3 * HR,
+            completed: false,
+            progressMode: 'time',
+            manualPercent: 0,
+            notifiedStart: false,
+            notifiedEnd: false,
+          },
+          {
+            id: generateId(),
+            title: 'Submit Final Project Milestone',
+            emoji: '🚀',
+            createdAt: now - 2 * DAY,
+            startTime: now + 3 * DAY,
+            endTime: now + 3 * DAY + 2 * HR,
+            completed: false,
+            progressMode: 'time',
+            manualPercent: 0,
+            notifiedStart: false,
+            notifiedEnd: false,
+          },
+        ];
+        saveTasks();
+      }
+
+      function loadAlertsPreference() {
+        try {
+          const saved = localStorage.getItem(ALERTS_KEY);
+          if (saved !== null) alertsEnabled = saved === 'true';
+        } catch (e) {}
+        updateAlertsUI();
+      }
+
+      // =========================================================================
+      // CORE 3-STATE LIFECYCLE & FORMATTING
+      // =========================================================================
+      function generateId() {
+        return 'task_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function formatDuration(ms) {
+        const totalSec = Math.max(0, Math.ceil(ms / 1000));
+        if (totalSec < 60) {
+          return `${totalSec} ${totalSec === 1 ? 'second' : 'seconds'}`;
+        }
+        const totalMin = Math.floor(totalSec / 60);
+        const remSec = totalSec % 60;
+        if (totalMin < 60) {
+          if (totalMin < 5 && remSec > 0) {
+            return `${totalMin}m ${remSec}s`;
+          }
+          return `${totalMin} ${totalMin === 1 ? 'minute' : 'minutes'}`;
+        }
+        const totalHr = Math.floor(totalMin / 60);
+        const remMin = totalMin % 60;
+        if (totalHr < 24) {
+          if (remMin > 0) {
+            return `${totalHr}h ${remMin}m`;
+          }
+          return `${totalHr} ${totalHr === 1 ? 'hour' : 'hours'}`;
+        }
+        const totalDays = Math.floor(totalHr / 24);
+        const remHr = totalHr % 24;
+        if (totalDays < 7 && remHr > 0) {
+          return `${totalDays}d ${remHr}h`;
+        }
+        return `${totalDays} ${totalDays === 1 ? 'day' : 'days'}`;
+      }
+
+      function getTaskState(task, now) {
+        if (task.completed) {
+          return {
+            phase: 'completed',
+            percent: 100,
+            barColor: '#2ecc71',
+            label: 'Completed',
+          };
+        }
+
+        // 1. OVERDUE
+        if (now > task.endTime) {
+          return {
+            phase: 'overdue',
+            percent: 100,
+            barColor: '#e74c3c',
+            label: `Overdue by ${formatDuration(now - task.endTime)}`,
+          };
+        }
+
+        // 2. IN PROGRESS
+        if (now >= task.startTime && now <= task.endTime) {
+          const totalDuration = Math.max(1, task.endTime - task.startTime);
+          const timePercent = Math.min(100, Math.max(0, ((now - task.startTime) / totalDuration) * 100));
+          const isManual = task.progressMode === 'manual';
+          const percent = isManual ? Math.min(100, Math.max(0, Number(task.manualPercent) || 0)) : timePercent;
+          const timeLeftText = `${formatDuration(task.endTime - now)} left`;
+          return {
+            phase: 'in-progress',
+            percent,
+            barColor: '#2ecc71',
+            label: isManual ? `${Math.round(percent)}% · ${timeLeftText}` : timeLeftText,
+          };
+        }
+
+        // 3. UPCOMING
+        const totalWait = Math.max(1, task.startTime - task.createdAt);
+        const elapsedWait = Math.max(0, now - task.createdAt);
+        const percent = Math.min(100, Math.max(0, (elapsedWait / totalWait) * 100));
+        return {
+          phase: 'upcoming',
+          percent,
+          barColor: '#94a3b8',
+          label: `Starts in ${formatDuration(task.startTime - now)}`,
+        };
+      }
+
+      // =========================================================================
+      // RENDERING
+      // =========================================================================
+      function buildTaskRowHtml(task, state) {
+        const isCompleted = state.phase === 'completed';
+        const isInProgress = state.phase === 'in-progress';
+        const isManual = task.progressMode === 'manual';
+
+        const labelColorClass =
+          state.phase === 'overdue'
+            ? 'text-red-600'
+            : state.phase === 'in-progress'
+            ? 'text-emerald-700'
+            : isCompleted
+            ? 'text-gray-400'
+            : 'text-gray-600';
+
+        return `
+          <div
+            class="task-row group py-3.5 first:pt-1 last:pb-1 ${isCompleted ? 'opacity-65' : ''}"
+            data-task-id="${task.id}"
+          >
+            <!-- Top Row: Emoji + Title | Countdown -->
+            <div class="flex items-baseline justify-between gap-3 mb-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-lg leading-none select-none shrink-0">${escapeHtml(task.emoji)}</span>
+                <span class="text-[15px] sm:text-base font-bold text-gray-900 truncate ${isCompleted ? 'line-through text-gray-500' : ''}">
+                  ${escapeHtml(task.title)}
+                </span>
+              </div>
+              <span
+                class="task-label text-xs sm:text-sm font-semibold tabular-nums shrink-0 ${labelColorClass}"
+                data-label-for="${task.id}"
+              >
+                ${escapeHtml(state.label)}
+              </span>
+            </div>
+
+            <!-- Thick neal.fun Progress Bar -->
+            <div class="w-full h-7 bg-[#eeeeee] rounded-[6px] overflow-hidden relative">
+              <div
+                class="progress-fill h-full rounded-[6px]"
+                data-bar-for="${task.id}"
+                style="width: ${state.percent.toFixed(2)}%; background-color: ${state.barColor};"
+              ></div>
+            </div>
+
+            <!-- Subtle Row Controls -->
+            <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  data-action="toggle-complete"
+                  data-id="${task.id}"
+                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 font-medium transition-colors cursor-pointer"
+                >
+                  ${isCompleted ? '↩ Undo' : '✓ Done'}
+                </button>
+                <button
+                  type="button"
+                  data-action="edit"
+                  data-id="${task.id}"
+                  class="px-2 py-1 rounded-md text-gray-500 hover:text-gray-900 hover:bg-gray-100 font-medium transition-colors cursor-pointer"
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  data-action="delete"
+                  data-id="${task.id}"
+                  class="px-2 py-1 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 font-medium transition-colors cursor-pointer"
+                >
+                  Delete
+                </button>
+              </div>
+
+              ${
+                isInProgress
+                  ? `
+                <div class="flex items-center gap-2.5">
+                  <div class="inline-flex rounded-md border border-gray-200 bg-gray-50 p-0.5 text-[11px] font-medium">
+                    <button
+                      type="button"
+                      data-action="set-mode"
+                      data-mode="time"
+                      data-id="${task.id}"
+                      class="px-2 py-0.5 rounded ${!isManual ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-800'} transition-all cursor-pointer"
+                    >
+                      Time
+                    </button>
+                    <button
+                      type="button"
+                      data-action="set-mode"
+                      data-mode="manual"
+                      data-id="${task.id}"
+                      class="px-2 py-0.5 rounded ${isManual ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-800'} transition-all cursor-pointer"
+                    >
+                      Manual %
+                    </button>
+                  </div>
+                  ${
+                    isManual
+                      ? `
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value="${Math.round(task.manualPercent || 0)}"
+                      data-action="manual-slider"
+                      data-id="${task.id}"
+                      class="manual-slider w-24 sm:w-28 cursor-pointer"
+                      aria-label="Manual progress percentage"
+                    />
+                  `
+                      : ''
+                  }
+                </div>
+              `
+                  : ''
+              }
+            </div>
+          </div>
+        `;
+      }
+
+      function renderBoard(forceFull = false) {
+        const now = Date.now();
+        let mutated = false;
+
+        // Check & fire lifecycle reminders
+        tasks.forEach((task) => {
+          if (task.completed) return;
+
+          if (now >= task.startTime && !task.notifiedStart) {
+            task.notifiedStart = true;
+            mutated = true;
+            const msg = `Started now · ${formatDuration(Math.max(0, task.endTime - now))} left`;
+            showToast(`${task.emoji} ${task.title}`, msg, 'green');
+            playChime('start');
+            sendBrowserNotification(`Started: ${task.emoji} ${task.title}`, msg);
+          }
+
+          if (now > task.endTime && !task.notifiedEnd) {
+            task.notifiedEnd = true;
+            mutated = true;
+            const msg = 'Time is up! Mark as done or reschedule.';
+            showToast(`⏰ ${task.title} ended`, msg, 'red');
+            playChime('end');
+            sendBrowserNotification(`Ended: ${task.emoji} ${task.title}`, msg);
+          }
+        });
+
+        if (mutated) saveTasks();
+
+        if (tasks.length === 0) {
+          boardContainer.innerHTML = '';
+          emptyState.classList.remove('hidden');
+          lastStructureSignature = 'EMPTY';
+          return;
+        }
+        emptyState.classList.add('hidden');
+
+        // Categorize tasks
+        const groups = {
+          overdue: [],
+          inProgress: [],
+          upcoming: [],
+          completed: [],
+        };
+
+        const stateMap = new Map();
+        tasks.forEach((task) => {
+          const st = getTaskState(task, now);
+          stateMap.set(task.id, st);
+          if (st.phase === 'overdue') groups.overdue.push(task);
+          else if (st.phase === 'in-progress') groups.inProgress.push(task);
+          else if (st.phase === 'upcoming') groups.upcoming.push(task);
+          else groups.completed.push(task);
+        });
+
+        // Sort groups
+        groups.overdue.sort((a, b) => a.endTime - b.endTime);
+        groups.inProgress.sort((a, b) => a.endTime - b.endTime);
+        groups.upcoming.sort((a, b) => a.startTime - b.startTime);
+        groups.completed.sort((a, b) => b.endTime - a.endTime);
+
+        // Build structure signature so we only rebuild DOM when grouping/order/mode changes
+        const sig = [
+          'O:' + groups.overdue.map((t) => t.id).join(','),
+          'P:' + groups.inProgress.map((t) => `${t.id}:${t.progressMode}`).join(','),
+          'U:' + groups.upcoming.map((t) => t.id).join(','),
+          'C:' + (completedCollapsed ? '1' : '0') + ':' + groups.completed.map((t) => t.id).join(','),
+        ].join('|');
+
+        if (!forceFull && sig === lastStructureSignature) {
+          // Smooth in-place update of bars and countdown labels
+          tasks.forEach((task) => {
+            const st = stateMap.get(task.id);
+            const barEl = boardContainer.querySelector(`[data-bar-for="${task.id}"]`);
+            const labelEl = boardContainer.querySelector(`[data-label-for="${task.id}"]`);
+            if (barEl) {
+              barEl.style.width = `${st.percent.toFixed(2)}%`;
+              barEl.style.backgroundColor = st.barColor;
+            }
+            if (labelEl) {
+              labelEl.textContent = st.label;
+            }
+          });
+          return;
+        }
+
+        lastStructureSignature = sig;
+        const sectionsHtml = [];
+
+        // 1. OVERDUE SECTION
+        if (groups.overdue.length > 0) {
+          sectionsHtml.push(`
+            <section class="bg-white border border-red-200 rounded-xl px-5 py-5 sm:px-7 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+              <div class="flex items-center justify-between mb-3 pb-2.5 border-b border-red-100">
+                <div class="flex items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full bg-[#e74c3c]"></span>
+                  <h2 class="text-xs font-bold uppercase tracking-wider text-red-600">Overdue</h2>
+                  <span class="text-xs font-semibold text-red-500 bg-red-50 px-2 py-0.5 rounded-full">${groups.overdue.length}</span>
+                </div>
+              </div>
+              <div class="divide-y divide-gray-100">
+                ${groups.overdue.map((t) => buildTaskRowHtml(t, stateMap.get(t.id))).join('')}
+              </div>
+            </section>
+          `);
+        }
+
+        // 2. IN PROGRESS SECTION
+        if (groups.inProgress.length > 0) {
+          sectionsHtml.push(`
+            <section class="bg-white border border-gray-200 rounded-xl px-5 py-5 sm:px-7 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+              <div class="flex items-center justify-between mb-3 pb-2.5 border-b border-gray-100">
+                <div class="flex items-center gap-2.5">
+                  <span class="relative flex h-2.5 w-2.5">
+                    <span class="live-dot-ring absolute inline-flex h-full w-full rounded-full bg-[#2ecc71]"></span>
+                    <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#2ecc71]"></span>
+                  </span>
+                  <h2 class="text-xs font-bold uppercase tracking-wider text-gray-800">In Progress</h2>
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">LIVE</span>
+                </div>
+                <span class="text-xs font-medium text-gray-400">${groups.inProgress.length} active</span>
+              </div>
+              <div class="divide-y divide-gray-100">
+                ${groups.inProgress.map((t) => buildTaskRowHtml(t, stateMap.get(t.id))).join('')}
+              </div>
+            </section>
+          `);
+        }
+
+        // 3. UPCOMING SECTION
+        if (groups.upcoming.length > 0) {
+          sectionsHtml.push(`
+            <section class="bg-white border border-gray-200 rounded-xl px-5 py-5 sm:px-7 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+              <div class="flex items-center justify-between mb-3 pb-2.5 border-b border-gray-100">
+                <div class="flex items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full bg-[#94a3b8]"></span>
+                  <h2 class="text-xs font-bold uppercase tracking-wider text-gray-600">Upcoming</h2>
+                </div>
+                <span class="text-xs font-medium text-gray-400">${groups.upcoming.length} scheduled</span>
+              </div>
+              <div class="divide-y divide-gray-100">
+                ${groups.upcoming.map((t) => buildTaskRowHtml(t, stateMap.get(t.id))).join('')}
+              </div>
+            </section>
+          `);
+        }
+
+        // 4. COMPLETED SECTION (Collapsible)
+        if (groups.completed.length > 0) {
+          sectionsHtml.push(`
+            <section class="bg-white border border-gray-200 rounded-xl px-5 py-4 sm:px-7 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+              <div class="flex items-center justify-between ${completedCollapsed ? '' : 'mb-3 pb-2.5 border-b border-gray-100'}">
+                <button
+                  type="button"
+                  data-action="toggle-completed-section"
+                  class="flex items-center gap-2 text-left cursor-pointer group"
+                >
+                  <span class="text-xs text-gray-400 group-hover:text-gray-700 transition-transform ${completedCollapsed ? '-rotate-90' : ''}">▼</span>
+                  <h2 class="text-xs font-bold uppercase tracking-wider text-gray-500">Completed</h2>
+                  <span class="text-xs font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">${groups.completed.length}</span>
+                </button>
+                <button
+                  type="button"
+                  data-action="clear-completed"
+                  class="text-xs font-medium text-gray-400 hover:text-red-600 transition-colors cursor-pointer"
+                >
+                  Clear Completed
+                </button>
+              </div>
+              ${
+                completedCollapsed
+                  ? ''
+                  : `
+                <div class="divide-y divide-gray-100">
+                  ${groups.completed.map((t) => buildTaskRowHtml(t, stateMap.get(t.id))).join('')}
+                </div>
+              `
+              }
+            </section>
+          `);
+        }
+
+        boardContainer.innerHTML = sectionsHtml.join('');
+      }
+
+      // =========================================================================
+      // MODAL & FORM HELPERS
+      // =========================================================================
+      function toDatetimeLocalValue(timestamp) {
+        const d = new Date(timestamp);
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      }
+
+      function renderEmojiPicker() {
+        emojiPicker.innerHTML = EMOJIS.map(
+          (em) => `
+            <button
+              type="button"
+              data-emoji="${em}"
+              class="emoji-opt h-9 rounded-lg text-lg flex items-center justify-center border transition-all cursor-pointer ${
+                em === selectedEmoji
+                  ? 'border-gray-900 bg-gray-100 scale-105'
+                  : 'border-gray-200 bg-white hover:bg-gray-50'
+              }"
+            >
+              ${em}
+            </button>
+          `
+        ).join('');
+      }
+
+      function openModal(editTask = null) {
+        formError.classList.add('hidden');
+        formError.textContent = '';
+
+        if (editTask) {
+          modalTitle.textContent = 'Edit Task';
+          taskIdInput.value = editTask.id;
+          taskTitleInput.value = editTask.title;
+          selectedEmoji = editTask.emoji || EMOJIS[0];
+          startTimeInput.value = toDatetimeLocalValue(editTask.startTime);
+          endTimeInput.value = toDatetimeLocalValue(editTask.endTime);
+        } else {
+          modalTitle.textContent = 'New Task';
+          taskIdInput.value = '';
+          taskTitleInput.value = '';
+          selectedEmoji = EMOJIS[0];
+          const now = Date.now();
+          startTimeInput.value = toDatetimeLocalValue(now + 15 * 60 * 1000);
+          endTimeInput.value = toDatetimeLocalValue(now + 75 * 60 * 1000);
+        }
+
+        renderEmojiPicker();
+        taskModalBackdrop.classList.remove('hidden');
+        setTimeout(() => taskTitleInput.focus(), 50);
+      }
+
+      function closeModal() {
+        taskModalBackdrop.classList.add('hidden');
+      }
+
+      function applyPreset(preset) {
+        const now = Date.now();
+        const MIN = 60 * 1000;
+        const HR = 60 * MIN;
+        let start = now;
+        let end = now + 30 * MIN;
+
+        if (preset === 'now30m') {
+          start = now;
+          end = now + 30 * MIN;
+        } else if (preset === 'demo20s') {
+          start = now + 20 * 1000;
+          end = now + 20 * 1000 + 2 * MIN;
+        } else if (preset === 'in1h') {
+          start = now + HR;
+          end = now + 2 * HR;
+        } else if (preset === 'tomorrow9am') {
+          const d = new Date();
+          d.setDate(d.getDate() + 1);
+          d.setHours(9, 0, 0, 0);
+          start = d.getTime();
+          end = start + HR;
+        }
+
+        startTimeInput.value = toDatetimeLocalValue(start);
+        endTimeInput.value = toDatetimeLocalValue(end);
+        formError.classList.add('hidden');
+      }
+
+      // =========================================================================
+      // EVENT LISTENERS
+      // =========================================================================
+      alertsToggleBtn.addEventListener('click', () => {
+        alertsEnabled = !alertsEnabled;
+        try {
+          localStorage.setItem(ALERTS_KEY, String(alertsEnabled));
+        } catch (e) {}
+        updateAlertsUI();
+
+        if (alertsEnabled) {
+          if ('Notification' in window && Notification.permission === 'default') {
+            Notification.requestPermission().catch(() => {});
+          }
+          playChime('start');
+          showToast('Alerts Enabled', 'You will get a chime and reminder when tasks start or end.', 'green');
+        } else {
+          showToast('Alerts Muted', 'Browser notifications and chimes are paused.', 'slate');
+        }
+      });
+
+      newTaskBtn.addEventListener('click', () => openModal(null));
+      emptyNewTaskBtn.addEventListener('click', () => openModal(null));
+      closeModalBtn.addEventListener('click', closeModal);
+      cancelModalBtn.addEventListener('click', closeModal);
+
+      taskModalBackdrop.addEventListener('click', (e) => {
+        if (e.target === taskModalBackdrop) closeModal();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !taskModalBackdrop.classList.contains('hidden')) {
+          closeModal();
+        }
+      });
+
+      emojiPicker.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-emoji]');
+        if (!btn) return;
+        selectedEmoji = btn.getAttribute('data-emoji');
+        renderEmojiPicker();
+      });
+
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => applyPreset(btn.getAttribute('data-preset')));
+      });
+
+      taskForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = taskTitleInput.value.trim();
+        const startMs = new Date(startTimeInput.value).getTime();
+        const endMs = new Date(endTimeInput.value).getTime();
+
+        if (!title) {
+          formError.textContent = 'Please enter a task title.';
+          formError.classList.remove('hidden');
+          return;
+        }
+        if (Number.isNaN(startMs) || Number.isNaN(endMs)) {
+          formError.textContent = 'Please select valid start and end times.';
+          formError.classList.remove('hidden');
+          return;
+        }
+        if (endMs <= startMs) {
+          formError.textContent = 'End time must be after start time.';
+          formError.classList.remove('hidden');
+          return;
+        }
+
+        const now = Date.now();
+        const existingId = taskIdInput.value;
+
+        if (existingId) {
+          const idx = tasks.findIndex((t) => t.id === existingId);
+          if (idx !== -1) {
+            const prev = tasks[idx];
+            tasks[idx] = {
+              ...prev,
+              title,
+              emoji: selectedEmoji,
+              startTime: startMs,
+              endTime: endMs,
+              notifiedStart: now >= startMs ? prev.notifiedStart : false,
+              notifiedEnd: now > endMs ? prev.notifiedEnd : false,
+            };
+          }
+        } else {
+          tasks.push({
+            id: generateId(),
+            title,
+            emoji: selectedEmoji,
+            createdAt: now,
+            startTime: startMs,
+            endTime: endMs,
+            completed: false,
+            progressMode: 'time',
+            manualPercent: 0,
+            notifiedStart: now >= startMs,
+            notifiedEnd: now > endMs,
+          });
+        }
+
+        saveTasks();
+        closeModal();
+        renderBoard(true);
+      });
+
+      // Delegated Board Interactions
+      boardContainer.addEventListener('click', (e) => {
+        const target = e.target.closest('[data-action]');
+        if (!target) return;
+
+        const action = target.getAttribute('data-action');
+        const id = target.getAttribute('data-id');
+
+        if (action === 'toggle-complete') {
+          const task = tasks.find((t) => t.id === id);
+          if (task) {
+            task.completed = !task.completed;
+            saveTasks();
+            renderBoard(true);
+          }
+        } else if (action === 'edit') {
+          const task = tasks.find((t) => t.id === id);
+          if (task) openModal(task);
+        } else if (action === 'delete') {
+          tasks = tasks.filter((t) => t.id !== id);
+          saveTasks();
+          renderBoard(true);
+        } else if (action === 'set-mode') {
+          const mode = target.getAttribute('data-mode');
+          const task = tasks.find((t) => t.id === id);
+          if (task && (mode === 'time' || mode === 'manual')) {
+            task.progressMode = mode;
+            saveTasks();
+            renderBoard(true);
+          }
+        } else if (action === 'toggle-completed-section') {
+          completedCollapsed = !completedCollapsed;
+          renderBoard(true);
+        } else if (action === 'clear-completed') {
+          tasks = tasks.filter((t) => !t.completed);
+          saveTasks();
+          renderBoard(true);
+        }
+      });
+
+      // Live manual slider dragging
+      boardContainer.addEventListener('input', (e) => {
+        const slider = e.target.closest('[data-action="manual-slider"]');
+        if (!slider) return;
+        const id = slider.getAttribute('data-id');
+        const val = Number(slider.value);
+        const task = tasks.find((t) => t.id === id);
+        if (!task) return;
+
+        task.manualPercent = val;
+        saveTasks();
+
+        const st = getTaskState(task, Date.now());
+        const barEl = boardContainer.querySelector(`[data-bar-for="${id}"]`);
+        const labelEl = boardContainer.querySelector(`[data-label-for="${id}"]`);
+        if (barEl) barEl.style.width = `${st.percent.toFixed(2)}%`;
+        if (labelEl) labelEl.textContent = st.label;
+      });
+
+      // =========================================================================
+      // INITIALIZE & START 1-SECOND LOOP
+      // =========================================================================
+      loadAlertsPreference();
+      loadTasks();
+      renderBoard(true);
+      setInterval(() => renderBoard(false), 1000);
+    })();
+  </script>
+</body>
+</html>
