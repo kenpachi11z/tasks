@@ -1907,23 +1907,42 @@
 
       if (isCloudMode) {
         cloudSyncBadge.classList.remove('hidden');
-        if (importCalBtn) {
-          importCalBtn.classList.remove('hidden');
-          importCalBtn.addEventListener('click', async () => {
-            if (importCalBtn.disabled) return;
+
+        const LAST_CAL_IMPORT_KEY = 'progress_last_cal_import_v1';
+        const AUTO_IMPORT_INTERVAL_MS = 5 * 60 * 1000;
+        let isImportingCal = false;
+
+        async function runCalendarImport({ silent = false } = {}) {
+          if (isImportingCal || !navigator.onLine) return;
+          if (silent) {
+            try {
+              const last = Number(localStorage.getItem(LAST_CAL_IMPORT_KEY) || 0);
+              if (Date.now() - last < AUTO_IMPORT_INTERVAL_MS) return;
+            } catch (e) {}
+          }
+
+          isImportingCal = true;
+          if (!silent && importCalBtn) {
             importCalBtn.disabled = true;
             if (importCalLabel) importCalLabel.textContent = 'Importing…';
-            try {
-              const res = await fetch(`${SUPABASE_URL}/functions/v1/importcal?days=60`, {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  apikey: SUPABASE_KEY,
-                },
-              });
-              const data = await res.json().catch(() => ({}));
-              if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          }
+
+          try {
+            const res = await fetch(`${SUPABASE_URL}/functions/v1/importcal?days=60`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                apikey: SUPABASE_KEY,
+              },
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+            try { localStorage.setItem(LAST_CAL_IMPORT_KEY, String(Date.now())); } catch (e) {}
+
+            if (data.imported > 0 || !silent) {
               await loadTasks(false);
+            }
+            if (!silent) {
               showToast(
                 'Calendar Imported',
                 data.imported > 0
@@ -1931,27 +1950,51 @@
                   : 'All upcoming events & holidays are already on your board.',
                 'green'
               );
-            } catch (err) {
-              console.error('Calendar import error:', err);
-              showToast('Import Failed', err.message || 'Deploy import-google-calendar Edge Function first.', 'red');
-            } finally {
+            } else if (data.imported > 0) {
+              showToast(
+                'Calendar Synced',
+                `Pulled ${data.imported} new event${data.imported === 1 ? '' : 's'} from Google Calendar.`,
+                'green'
+              );
+            }
+          } catch (err) {
+            console.error('Calendar import error:', err);
+            if (!silent) {
+              showToast('Import Failed', err.message || 'Could not reach importcal Edge Function.', 'red');
+            }
+          } finally {
+            isImportingCal = false;
+            if (!silent && importCalBtn) {
               importCalBtn.disabled = false;
               if (importCalLabel) importCalLabel.textContent = 'Import Cal';
             }
-          });
+          }
+        }
+
+        if (importCalBtn) {
+          importCalBtn.classList.remove('hidden');
+          importCalBtn.addEventListener('click', () => runCalendarImport({ silent: false }));
         }
         setupRealtimeSubscription();
+
+        // Silently pull new Google Calendar events on load, tab return, reconnect, & every 5 min
+        runCalendarImport({ silent: true });
+        setInterval(() => {
+          if (document.visibilityState === 'visible') runCalendarImport({ silent: true });
+        }, AUTO_IMPORT_INTERVAL_MS);
 
         // Keep phone & desktop in sync when returning from background or reconnecting
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'visible') {
             loadTasks(false);
             setupRealtimeSubscription();
+            runCalendarImport({ silent: true });
           }
         });
         window.addEventListener('online', () => {
           loadTasks(false);
           setupRealtimeSubscription();
+          runCalendarImport({ silent: true });
         });
         window.addEventListener('offline', () => {
           setSyncStatus('offline');
