@@ -1,0 +1,9 @@
+{
+  "name": "Progress — Task & Reminder Board",
+  "short_name": "Progress",
+  "description": "Live task, timer, and reminder board synced across desktop and phone.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f5f5f5",
+  "theme_color": "#f5f5f5"
+}

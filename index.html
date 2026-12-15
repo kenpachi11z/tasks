@@ -2,7 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#f5f5f5" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Progress" />
+  <link rel="manifest" href="manifest.json" />
   <title>Progress — Task & Reminder Board</title>
   <!-- Google Font: Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -220,14 +226,15 @@
               <div class="flex items-center gap-2.5 flex-wrap">
                 <h1 class="text-2xl font-extrabold tracking-tight text-gray-900">Progress</h1>
                 <!-- Cloud Synced Badge (visible in Supabase mode) -->
-                <div id="cloudSyncBadge" class="hidden inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                  <span>Cloud Synced</span>
+                <div id="cloudSyncBadge" class="hidden inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 transition-colors">
+                  <span id="cloudSyncDot" class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                  <span id="cloudSyncText">Cloud Synced</span>
                   <button
                     id="refreshSyncBtn"
                     type="button"
                     class="ml-0.5 hover:text-emerald-950 transition-colors cursor-pointer"
                     title="Refresh tasks from Supabase"
+                    aria-label="Refresh tasks from Supabase"
                   >
                     ↻
                   </button>
@@ -274,7 +281,7 @@
               <!-- Dropdown Menu -->
               <div
                 id="pomodoroMenu"
-                class="hidden absolute right-0 sm:left-0 mt-2 w-56 bg-white border border-gray-200 rounded-xl shadow-lg py-1.5 z-30"
+                class="hidden absolute left-0 mt-2 w-56 max-w-[calc(100vw-2rem)] bg-white border border-gray-200 rounded-xl shadow-lg py-1.5 z-30"
               >
                 <div class="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">
                   1-Click Timers
@@ -348,7 +355,7 @@
               required
               maxlength="200"
               placeholder="What are you working on right now?"
-              class="flex-1 px-3.5 py-2 rounded-lg border border-gray-200 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+              class="flex-1 px-3.5 py-2 rounded-lg border border-gray-200 text-base sm:text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
             />
 
             <!-- Start Submit Button -->
@@ -436,12 +443,12 @@
   <!-- ======================================================================= -->
   <div
     id="taskModalBackdrop"
-    class="fixed inset-0 z-50 hidden bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4"
+    class="fixed inset-0 z-50 hidden bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto"
     role="dialog"
     aria-modal="true"
     aria-labelledby="modalTitle"
   >
-    <div class="bg-white border border-gray-200 rounded-2xl w-full max-w-md shadow-xl overflow-hidden">
+    <div class="bg-white border border-gray-200 rounded-2xl w-full max-w-md max-h-[92vh] overflow-y-auto my-auto shadow-xl">
       <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100">
         <h2 id="modalTitle" class="text-lg font-bold text-gray-900">Schedule Task</h2>
         <button
@@ -474,7 +481,7 @@
             required
             maxlength="200"
             placeholder="e.g., Review Fixed-Income Notes"
-            class="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-900/15 focus:border-gray-400"
+            class="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 text-base sm:text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-900/15 focus:border-gray-400"
           />
         </div>
 
@@ -560,14 +567,22 @@
       const SUPABASE_URL = 'https://gwodggsixxsuatncvmip.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_yG1_SG25hEEf8D1VwYDiKQ_L7dykbaE';
 
+      const isPlaceholderKey =
+        !SUPABASE_KEY ||
+        SUPABASE_KEY.includes('YOUR_') ||
+        SUPABASE_KEY.includes('PASTE_');
+
       const isCloudMode =
-        Boolean(SUPABASE_KEY) &&
-        SUPABASE_KEY !== 'sb_publishable_yG1_SG25hEEf8D1VwYDiKQ_L7dykbaE' &&
+        Boolean(SUPABASE_URL) &&
+        !isPlaceholderKey &&
         typeof window.supabase !== 'undefined';
 
       const supabaseClient = isCloudMode
         ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
         : null;
+
+      let realtimeChannel = null;
+      let isLoadingTasks = false;
 
       // =========================================================================
       // CONSTANTS & APPLICATION STATE
@@ -597,6 +612,8 @@
       const localModeBanner = document.getElementById('localModeBanner');
       const dismissLocalBannerBtn = document.getElementById('dismissLocalBannerBtn');
       const cloudSyncBadge = document.getElementById('cloudSyncBadge');
+      const cloudSyncDot = document.getElementById('cloudSyncDot');
+      const cloudSyncText = document.getElementById('cloudSyncText');
       const refreshSyncBtn = document.getElementById('refreshSyncBtn');
 
       const calendarMonthLabel = document.getElementById('calendarMonthLabel');
@@ -804,8 +821,69 @@
         }
       }
 
+      function readLocalTasks() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw !== null) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) return parsed;
+          }
+        } catch (e) {}
+        return null;
+      }
+
+      function setSyncStatus(state) {
+        if (!isCloudMode || !cloudSyncBadge || !cloudSyncDot || !cloudSyncText) return;
+
+        cloudSyncBadge.classList.remove(
+          'bg-emerald-50', 'text-emerald-700', 'border-emerald-200',
+          'bg-amber-50', 'text-amber-700', 'border-amber-200',
+          'bg-red-50', 'text-red-700', 'border-red-200'
+        );
+        cloudSyncDot.classList.remove('bg-emerald-500', 'bg-amber-500', 'bg-red-500', 'animate-pulse');
+
+        if (state === 'syncing') {
+          cloudSyncBadge.classList.add('bg-amber-50', 'text-amber-700', 'border-amber-200');
+          cloudSyncDot.classList.add('bg-amber-500', 'animate-pulse');
+          cloudSyncText.textContent = 'Syncing…';
+        } else if (state === 'offline') {
+          cloudSyncBadge.classList.add('bg-amber-50', 'text-amber-700', 'border-amber-200');
+          cloudSyncDot.classList.add('bg-amber-500');
+          cloudSyncText.textContent = 'Offline (Cached)';
+        } else if (state === 'error') {
+          cloudSyncBadge.classList.add('bg-red-50', 'text-red-700', 'border-red-200');
+          cloudSyncDot.classList.add('bg-red-500');
+          cloudSyncText.textContent = 'Sync Error';
+        } else {
+          cloudSyncBadge.classList.add('bg-emerald-50', 'text-emerald-700', 'border-emerald-200');
+          cloudSyncDot.classList.add('bg-emerald-500');
+          cloudSyncText.textContent = 'Cloud Synced';
+        }
+      }
+
       async function loadTasks(showFeedback = false) {
         if (isCloudMode) {
+          if (isLoadingTasks) return;
+          isLoadingTasks = true;
+
+          // Show cached tasks immediately on first load so mobile feels instant
+          if (tasks.length === 0) {
+            const cached = readLocalTasks();
+            if (cached && cached.length > 0) {
+              tasks = cached;
+              seedNotificationSets(tasks);
+              renderAll(true);
+            }
+          }
+
+          if (!navigator.onLine) {
+            setSyncStatus('offline');
+            isLoadingTasks = false;
+            if (showFeedback) showToast('Offline', 'Showing cached tasks until connection returns.', 'slate');
+            return;
+          }
+
+          setSyncStatus('syncing');
           try {
             const { data, error } = await supabaseClient
               .from('tasks')
@@ -815,29 +893,29 @@
 
             if (error) throw error;
             tasks = Array.isArray(data) ? data : [];
+            saveLocalTasks();
             seedNotificationSets(tasks);
             renderAll(true);
+            setSyncStatus('synced');
             if (showFeedback) showToast('Synced', 'Latest tasks loaded from Supabase.', 'green');
           } catch (err) {
             console.error('Supabase load error:', err);
+            setSyncStatus(navigator.onLine ? 'error' : 'offline');
             showToast('Sync Error', err.message || 'Could not fetch tasks from Supabase.', 'red');
+          } finally {
+            isLoadingTasks = false;
           }
           return;
         }
 
         // Local Preview Mode
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (raw !== null) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed)) {
-              tasks = parsed;
-              seedNotificationSets(tasks);
-              renderAll(true);
-              return;
-            }
-          }
-        } catch (e) {}
+        const localSaved = readLocalTasks();
+        if (localSaved !== null) {
+          tasks = localSaved;
+          seedNotificationSets(tasks);
+          renderAll(true);
+          return;
+        }
 
         // First-load sample tasks ONLY in Local Preview Mode
         const now = Date.now();
@@ -898,7 +976,9 @@
               tasks.push(data);
             }
             if (Date.now() >= new Date(data.start_time).getTime()) notifiedStartIds.add(data.id);
+            saveLocalTasks();
             renderAll(true);
+            setSyncStatus('synced');
             return data;
           } catch (err) {
             console.error('Supabase insert error:', err);
@@ -930,6 +1010,7 @@
         }
 
         if (isCloudMode) {
+          saveLocalTasks();
           renderAll(true);
           try {
             const { error } = await supabaseClient
@@ -937,9 +1018,13 @@
               .update(updates)
               .eq('id', id);
             if (error) throw error;
+            setSyncStatus('synced');
           } catch (err) {
-            tasks[idx] = previous;
+            const rollbackIdx = tasks.findIndex((t) => t.id === id);
+            if (rollbackIdx !== -1) tasks[rollbackIdx] = previous;
+            saveLocalTasks();
             renderAll(true);
+            setSyncStatus(navigator.onLine ? 'error' : 'offline');
             showToast('Update Failed', err.message || 'Could not update task.', 'red');
           }
         } else {
@@ -955,6 +1040,7 @@
         notifiedEndIds.delete(id);
 
         if (isCloudMode) {
+          saveLocalTasks();
           renderAll(true);
           try {
             const { error } = await supabaseClient
@@ -962,9 +1048,12 @@
               .delete()
               .eq('id', id);
             if (error) throw error;
+            setSyncStatus('synced');
           } catch (err) {
             tasks = previous;
+            saveLocalTasks();
             renderAll(true);
+            setSyncStatus(navigator.onLine ? 'error' : 'offline');
             showToast('Delete Failed', err.message || 'Could not delete task.', 'red');
           }
         } else {
@@ -976,7 +1065,11 @@
       function setupRealtimeSubscription() {
         if (!isCloudMode) return;
         try {
-          supabaseClient
+          if (realtimeChannel) {
+            supabaseClient.removeChannel(realtimeChannel);
+            realtimeChannel = null;
+          }
+          realtimeChannel = supabaseClient
             .channel('public:tasks')
             .on(
               'postgres_changes',
@@ -996,10 +1089,19 @@
                 } else if (payload.eventType === 'DELETE') {
                   tasks = tasks.filter((t) => t.id !== payload.old.id);
                 }
+                saveLocalTasks();
                 renderAll(true);
               }
             )
-            .subscribe();
+            .subscribe((status) => {
+              if (status === 'SUBSCRIBED') {
+                setSyncStatus('synced');
+              } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+                setSyncStatus(navigator.onLine ? 'syncing' : 'offline');
+              } else if (status === 'CLOSED') {
+                setSyncStatus('offline');
+              }
+            });
         } catch (err) {
           console.error('Realtime subscription failed:', err);
         }
@@ -1768,6 +1870,21 @@
       if (isCloudMode) {
         cloudSyncBadge.classList.remove('hidden');
         setupRealtimeSubscription();
+
+        // Keep phone & desktop in sync when returning from background or reconnecting
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            loadTasks(false);
+            setupRealtimeSubscription();
+          }
+        });
+        window.addEventListener('online', () => {
+          loadTasks(false);
+          setupRealtimeSubscription();
+        });
+        window.addEventListener('offline', () => {
+          setSyncStatus('offline');
+        });
       } else {
         localModeBanner.classList.remove('hidden');
       }
