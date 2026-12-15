@@ -3,7 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#f5f5f5" />
+  <meta id="themeColorMeta" name="theme-color" content="#f5f5f5" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('progress_board_theme_v1');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        if (saved === 'dark' || (!saved && prefersDark)) {
+          document.documentElement.classList.add('dark');
+          var meta = document.getElementById('themeColorMeta');
+          if (meta) meta.setAttribute('content', '#0b1120');
+        }
+      } catch (e) {}
+    })();
+  </script>
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -95,6 +108,128 @@
       border: 2px solid #ffffff;
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
       cursor: pointer;
+    }
+
+    /* ===================================================================== */
+    /* DARK MODE THEME                                                       */
+    /* ===================================================================== */
+    html.dark {
+      color-scheme: dark;
+    }
+    html.dark body {
+      background-color: #0b1120;
+      color: #f1f5f9;
+    }
+    html.dark .bg-white {
+      background-color: #111827 !important;
+    }
+    html.dark .bg-gray-50,
+    html.dark .bg-slate-50 {
+      background-color: #1e293b !important;
+    }
+    html.dark .bg-gray-100,
+    html.dark .bg-slate-100 {
+      background-color: #1f2937 !important;
+    }
+    html.dark .bg-\[\#eeeeee\] {
+      background-color: #243044 !important;
+    }
+    html.dark .bg-emerald-50,
+    html.dark .bg-emerald-50\/70 {
+      background-color: rgba(16, 185, 129, 0.14) !important;
+    }
+    html.dark .bg-red-50 {
+      background-color: rgba(239, 68, 68, 0.14) !important;
+    }
+    html.dark .bg-amber-50 {
+      background-color: rgba(245, 158, 11, 0.14) !important;
+    }
+    html.dark .border-gray-200,
+    html.dark .border-gray-200\/70,
+    html.dark .border-slate-200\/70 {
+      border-color: #1f2937 !important;
+    }
+    html.dark .border-gray-100 {
+      border-color: #1e293b !important;
+    }
+    html.dark .border-emerald-100,
+    html.dark .border-emerald-200 {
+      border-color: rgba(16, 185, 129, 0.32) !important;
+    }
+    html.dark .border-amber-200 {
+      border-color: rgba(245, 158, 11, 0.32) !important;
+    }
+    html.dark .border-red-200 {
+      border-color: rgba(239, 68, 68, 0.32) !important;
+    }
+    html.dark .divide-gray-100 > :not([hidden]) ~ :not([hidden]) {
+      border-color: #1e293b !important;
+    }
+    html.dark .text-gray-900 {
+      color: #f8fafc !important;
+    }
+    html.dark .text-gray-800 {
+      color: #e2e8f0 !important;
+    }
+    html.dark .text-gray-700,
+    html.dark .text-slate-700 {
+      color: #cbd5e1 !important;
+    }
+    html.dark .text-gray-600,
+    html.dark .text-slate-600 {
+      color: #94a3b8 !important;
+    }
+    html.dark .text-gray-500,
+    html.dark .text-slate-500 {
+      color: #94a3b8 !important;
+    }
+    html.dark .text-gray-400 {
+      color: #64748b !important;
+    }
+    html.dark .text-emerald-700,
+    html.dark .text-emerald-800 {
+      color: #34d399 !important;
+    }
+    html.dark .text-red-600,
+    html.dark .text-red-700 {
+      color: #f87171 !important;
+    }
+    html.dark .text-amber-700,
+    html.dark .text-amber-900 {
+      color: #fbbf24 !important;
+    }
+    html.dark .bg-gray-900 {
+      background-color: #f8fafc !important;
+      color: #0f172a !important;
+    }
+    html.dark .hover\:bg-gray-800:hover {
+      background-color: #e2e8f0 !important;
+    }
+    html.dark .hover\:bg-gray-50:hover,
+    html.dark .hover\:bg-gray-100:hover {
+      background-color: #1e293b !important;
+    }
+    html.dark .hover\:bg-emerald-50:hover {
+      background-color: rgba(16, 185, 129, 0.2) !important;
+    }
+    html.dark input:not([type="range"]),
+    html.dark select,
+    html.dark textarea {
+      background-color: #0f172a !important;
+      color: #f8fafc !important;
+      border-color: #334155 !important;
+    }
+    html.dark input::placeholder {
+      color: #64748b !important;
+    }
+    html.dark input[type="range"].manual-slider {
+      background: #334155;
+    }
+    html.dark input[type="range"].manual-slider::-webkit-slider-thumb {
+      border-color: #0f172a;
+    }
+    html.dark input[type="range"].manual-slider::-moz-range-thumb {
+      border-color: #0f172a;
     }
   </style>
 </head>
@@ -243,15 +378,26 @@
               <p class="text-xs text-gray-500 mt-0.5">Live Task &amp; Reminder Board</p>
             </div>
 
-            <!-- Mobile Alerts Toggle -->
-            <button
-              id="alertsToggleBtnMobile"
-              type="button"
-              class="sm:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-gray-200 bg-gray-50 text-base cursor-pointer"
-              title="Toggle Sound & Alerts"
-            >
-              🔔
-            </button>
+            <!-- Mobile Alerts & Theme Toggles -->
+            <div class="sm:hidden flex items-center gap-1.5">
+              <button
+                id="themeToggleBtnMobile"
+                type="button"
+                class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-gray-200 bg-gray-50 text-base cursor-pointer"
+                title="Toggle Dark Mode"
+                aria-label="Toggle Dark Mode"
+              >
+                🌙
+              </button>
+              <button
+                id="alertsToggleBtnMobile"
+                type="button"
+                class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-gray-200 bg-gray-50 text-base cursor-pointer"
+                title="Toggle Sound & Alerts"
+              >
+                🔔
+              </button>
+            </div>
           </div>
 
           <!-- Action Controls -->
@@ -335,6 +481,18 @@
             >
               <span id="alertsIcon">🔔</span>
               <span id="alertsLabel">On</span>
+            </button>
+
+            <!-- Desktop Dark Mode Toggle -->
+            <button
+              id="themeToggleBtn"
+              type="button"
+              class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
+              title="Toggle Dark Mode"
+              aria-label="Toggle Dark Mode"
+            >
+              <span id="themeIcon">🌙</span>
+              <span id="themeLabel">Dark</span>
             </button>
           </div>
         </div>
@@ -600,6 +758,7 @@
       // =========================================================================
       const STORAGE_KEY = 'progress_board_tasks_v2';
       const ALERTS_KEY = 'progress_board_alerts_v2';
+      const THEME_KEY = 'progress_board_theme_v1';
       const EMOJIS = ['🧠', '💻', '📚', '🏋️', '🗓️', '☕', '🚀', '🎯', '💸', '📝'];
 
       let tasks = [];
@@ -656,6 +815,11 @@
       const alertsToggleBtnMobile = document.getElementById('alertsToggleBtnMobile');
       const alertsIcon = document.getElementById('alertsIcon');
       const alertsLabel = document.getElementById('alertsLabel');
+      const themeToggleBtn = document.getElementById('themeToggleBtn');
+      const themeToggleBtnMobile = document.getElementById('themeToggleBtnMobile');
+      const themeIcon = document.getElementById('themeIcon');
+      const themeLabel = document.getElementById('themeLabel');
+      const themeColorMeta = document.getElementById('themeColorMeta');
 
       const filterChipBar = document.getElementById('filterChipBar');
       const filterChipDateLabel = document.getElementById('filterChipDateLabel');
@@ -1899,6 +2063,25 @@
       // =========================================================================
       // BOOTSTRAP
       // =========================================================================
+      function updateThemeUI() {
+        const isDark = document.documentElement.classList.contains('dark');
+        if (themeIcon) themeIcon.textContent = isDark ? '☀️' : '🌙';
+        if (themeLabel) themeLabel.textContent = isDark ? 'Light' : 'Dark';
+        if (themeToggleBtnMobile) themeToggleBtnMobile.textContent = isDark ? '☀️' : '🌙';
+        if (themeColorMeta) themeColorMeta.setAttribute('content', isDark ? '#0b1120' : '#f5f5f5');
+      }
+
+      function toggleTheme() {
+        const nextDark = !document.documentElement.classList.contains('dark');
+        document.documentElement.classList.toggle('dark', nextDark);
+        try { localStorage.setItem(THEME_KEY, nextDark ? 'dark' : 'light'); } catch (e) {}
+        updateThemeUI();
+      }
+
+      if (themeToggleBtn) themeToggleBtn.addEventListener('click', toggleTheme);
+      if (themeToggleBtnMobile) themeToggleBtnMobile.addEventListener('click', toggleTheme);
+      updateThemeUI();
+
       try {
         const savedAlerts = localStorage.getItem(ALERTS_KEY);
         if (savedAlerts !== null) alertsEnabled = savedAlerts === 'true';
