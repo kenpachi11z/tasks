@@ -1,0 +1,5 @@
+# Local secrets & Google Service Account credentials (never commit)
+supabase/**/*.json
+*service-account*.json
+.env
+.env.*
