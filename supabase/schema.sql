@@ -12,8 +12,12 @@ create table if not exists public.tasks (
   end_time timestamptz not null,
   completed boolean not null default false,
   progress_mode text not null default 'time' check (progress_mode in ('time', 'manual')),
-  manual_percent integer not null default 0 check (manual_percent >= 0 and manual_percent <= 100)
+  manual_percent integer not null default 0 check (manual_percent >= 0 and manual_percent <= 100),
+  google_event_id text
 );
+
+-- Ensure google_event_id exists on pre-existing tables
+alter table public.tasks add column if not exists google_event_id text;
 
 -- Grant schema and table privileges to API roles
 grant usage on schema public to anon, authenticated;
