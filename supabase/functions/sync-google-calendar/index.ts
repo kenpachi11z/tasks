@@ -117,6 +117,79 @@ function buildCalendarEvent(task: TaskRecord) {
   };
 }
 
+function buildEndReminderEvent(task: TaskRecord) {
+  const prefix = task.emoji ? `${task.emoji} ` : "";
+  const suffix = task.completed ? " ✅" : "";
+  const endIso = new Date(task.end_time).toISOString();
+  return {
+    summary: `⏰ Ends: ${prefix}${task.title}${suffix}`,
+    description: "Task end reminder synced from Progress Task & Reminder Board",
+    start: { dateTime: endIso },
+    end: { dateTime: endIso },
+    reminders: {
+      useDefault: false,
+      overrides: [{ method: "popup", minutes: 0 }],
+    },
+  };
+}
+
+function parseEventIds(raw?: string | null): {
+  mainId: string | null;
+  endId: string | null;
+} {
+  if (!raw) return { mainId: null, endId: null };
+  const [mainId, endId] = raw.split("|");
+  return { mainId: mainId || null, endId: endId || null };
+}
+
+function formatEventIds(mainId: string | null, endId: string | null): string {
+  return endId ? `${mainId || ""}|${endId}` : mainId || "";
+}
+
+async function upsertCalendarEvent(
+  baseUrl: string,
+  authHeaders: Record<string, string>,
+  existingId: string | null,
+  body: Record<string, unknown>
+): Promise<string | null> {
+  if (existingId) {
+    const res = await fetch(`${baseUrl}/${encodeURIComponent(existingId)}`, {
+      method: "PATCH",
+      headers: authHeaders,
+      body: JSON.stringify(body),
+    });
+    if (res.ok) return existingId;
+    if (res.status !== 404 && res.status !== 410) {
+      throw new Error(`GCal UPDATE failed: ${await res.text()}`);
+    }
+  }
+  const createRes = await fetch(baseUrl, {
+    method: "POST",
+    headers: authHeaders,
+    body: JSON.stringify(body),
+  });
+  if (!createRes.ok) {
+    throw new Error(`GCal INSERT failed: ${await createRes.text()}`);
+  }
+  const created = await createRes.json();
+  return created.id || null;
+}
+
+async function deleteCalendarEvent(
+  baseUrl: string,
+  accessToken: string,
+  eventId: string | null
+) {
+  if (!eventId) return;
+  const res = await fetch(`${baseUrl}/${encodeURIComponent(eventId)}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok && res.status !== 404 && res.status !== 410) {
+    throw new Error(`GCal DELETE failed: ${await res.text()}`);
+  }
+}
+
 function calendarFieldsChanged(
   oldRec: TaskRecord | null,
   newRec: TaskRecord
@@ -198,84 +271,56 @@ Deno.serve(async (req: Request) => {
       "Content-Type": "application/json",
     };
 
-    if (type === "INSERT" && record) {
-      const res = await fetch(baseUrl, {
-        method: "POST",
-        headers: authHeaders,
-        body: JSON.stringify(buildCalendarEvent(record)),
-      });
-      if (!res.ok) throw new Error(`GCal INSERT failed: ${await res.text()}`);
-      const created = await res.json();
-      if (created.id) {
-        await saveGoogleEventId(record.id, created.id);
+    if ((type === "INSERT" || type === "UPDATE") && record) {
+      const { mainId, endId } = parseEventIds(record.google_event_id);
+      const hasDistinctEnd =
+        new Date(record.end_time).getTime() >
+        new Date(record.start_time).getTime();
+
+      const newMainId = await upsertCalendarEvent(
+        baseUrl,
+        authHeaders,
+        mainId,
+        buildCalendarEvent(record)
+      );
+
+      let newEndId: string | null = null;
+      if (hasDistinctEnd) {
+        newEndId = await upsertCalendarEvent(
+          baseUrl,
+          authHeaders,
+          endId,
+          buildEndReminderEvent(record)
+        );
+      } else if (endId) {
+        await deleteCalendarEvent(baseUrl, accessToken, endId);
       }
+
+      const combinedIds = formatEventIds(newMainId, newEndId);
+      if (combinedIds && combinedIds !== (record.google_event_id || "")) {
+        await saveGoogleEventId(record.id, combinedIds);
+      }
+
       return new Response(
-        JSON.stringify({ ok: true, action: "created", eventId: created.id }),
+        JSON.stringify({
+          ok: true,
+          action: type === "INSERT" ? "created" : "updated",
+          eventId: combinedIds,
+        }),
         { status: 200, headers: { "Content-Type": "application/json" } }
       );
     }
 
-    if (type === "UPDATE" && record) {
-      if (record.google_event_id) {
-        const res = await fetch(
-          `${baseUrl}/${encodeURIComponent(record.google_event_id)}`,
-          {
-            method: "PATCH",
-            headers: authHeaders,
-            body: JSON.stringify(buildCalendarEvent(record)),
-          }
-        );
-        // If event was manually deleted in Google Calendar, recreate it
-        if (res.status === 404 || res.status === 410) {
-          const createRes = await fetch(baseUrl, {
-            method: "POST",
-            headers: authHeaders,
-            body: JSON.stringify(buildCalendarEvent(record)),
-          });
-          if (!createRes.ok) {
-            throw new Error(`GCal recreate failed: ${await createRes.text()}`);
-          }
-          const created = await createRes.json();
-          if (created.id) await saveGoogleEventId(record.id, created.id);
-          return new Response(
-            JSON.stringify({ ok: true, action: "recreated", eventId: created.id }),
-            { status: 200, headers: { "Content-Type": "application/json" } }
-          );
-        }
-        if (!res.ok) throw new Error(`GCal UPDATE failed: ${await res.text()}`);
-        return new Response(
-          JSON.stringify({ ok: true, action: "updated", eventId: record.google_event_id }),
-          { status: 200, headers: { "Content-Type": "application/json" } }
-        );
-      } else {
-        const res = await fetch(baseUrl, {
-          method: "POST",
-          headers: authHeaders,
-          body: JSON.stringify(buildCalendarEvent(record)),
-        });
-        if (!res.ok) throw new Error(`GCal INSERT-on-update failed: ${await res.text()}`);
-        const created = await res.json();
-        if (created.id) await saveGoogleEventId(record.id, created.id);
-        return new Response(
-          JSON.stringify({ ok: true, action: "created", eventId: created.id }),
-          { status: 200, headers: { "Content-Type": "application/json" } }
-        );
-      }
-    }
-
     if (type === "DELETE" && old_record?.google_event_id) {
-      const res = await fetch(
-        `${baseUrl}/${encodeURIComponent(old_record.google_event_id)}`,
-        {
-          method: "DELETE",
-          headers: { Authorization: `Bearer ${accessToken}` },
-        }
-      );
-      if (!res.ok && res.status !== 404 && res.status !== 410) {
-        throw new Error(`GCal DELETE failed: ${await res.text()}`);
-      }
+      const { mainId, endId } = parseEventIds(old_record.google_event_id);
+      await deleteCalendarEvent(baseUrl, accessToken, mainId);
+      await deleteCalendarEvent(baseUrl, accessToken, endId);
       return new Response(
-        JSON.stringify({ ok: true, action: "deleted", eventId: old_record.google_event_id }),
+        JSON.stringify({
+          ok: true,
+          action: "deleted",
+          eventId: old_record.google_event_id,
+        }),
         { status: 200, headers: { "Content-Type": "application/json" } }
       );
     }
