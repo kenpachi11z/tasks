@@ -1713,7 +1713,6 @@
         if (created) {
           quickTitleInput.value = '';
           quickTimerBar.classList.add('hidden');
-          playChime('start');
           showToast(`${created.emoji} ${created.title}`, `Live timer started for ${mins}m`, 'green');
         }
       });
@@ -1743,7 +1742,6 @@
             manual_percent: 0,
           });
           if (created) {
-            playChime('start');
             showToast(`${emoji} ${title}`, `Pomodoro started (${mins} min)`, 'green');
           }
         });

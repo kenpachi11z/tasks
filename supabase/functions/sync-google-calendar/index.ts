@@ -14,6 +14,7 @@ interface TaskRecord {
   id: string;
   title: string;
   emoji?: string | null;
+  created_at?: string | null;
   start_time: string;
   end_time: string;
   completed?: boolean;
@@ -102,9 +103,22 @@ async function getGoogleAccessToken(
   return tokenJson.access_token;
 }
 
+function shouldAlertAtStart(task: TaskRecord): boolean {
+  const startMs = new Date(task.start_time).getTime();
+  const createdMs = task.created_at
+    ? new Date(task.created_at).getTime()
+    : Date.now();
+  // Only alert at start if scheduled > 60s in the future (upcoming/pending task),
+  // not for immediate Start Now / Pomodoro timers
+  return startMs - createdMs > 60_000 || startMs > Date.now() + 60_000;
+}
+
 function buildCalendarEvent(task: TaskRecord) {
   const prefix = task.emoji ? `${task.emoji} ` : "";
   const suffix = task.completed ? " ✅" : "";
+  const startOverrides = shouldAlertAtStart(task)
+    ? [{ method: "popup", minutes: 0 }]
+    : [];
   return {
     summary: `${prefix}${task.title}${suffix}`,
     description: "Synced from Progress Task & Reminder Board",
@@ -112,7 +126,7 @@ function buildCalendarEvent(task: TaskRecord) {
     end: { dateTime: new Date(task.end_time).toISOString() },
     reminders: {
       useDefault: false,
-      overrides: [{ method: "popup", minutes: 0 }],
+      overrides: startOverrides,
     },
   };
 }
