@@ -1914,7 +1914,7 @@
             importCalBtn.disabled = true;
             if (importCalLabel) importCalLabel.textContent = 'Importing…';
             try {
-              const res = await fetch(`${SUPABASE_URL}/functions/v1/import-google-calendar?days=60`, {
+              const res = await fetch(`${SUPABASE_URL}/functions/v1/importcal?days=60`, {
                 method: 'POST',
                 headers: {
                   'Content-Type': 'application/json',
