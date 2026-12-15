@@ -18,8 +18,6 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Supabase JS v2 -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <!-- Google Identity Services (for Google Calendar OAuth) -->
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script>
     tailwind.config = {
       theme: {
@@ -317,17 +315,6 @@
               <span>Schedule</span>
             </button>
 
-            <!-- 4. Google Calendar Sync -->
-            <button
-              id="gcalSyncBtn"
-              type="button"
-              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
-              title="Connect Google Calendar for instant task sync"
-            >
-              <span id="gcalIcon">📅</span>
-              <span id="gcalLabel">GCal</span>
-            </button>
-
             <!-- Desktop Sound/Alerts Toggle -->
             <button
               id="alertsToggleBtn"
@@ -602,16 +589,7 @@
       // =========================================================================
       const STORAGE_KEY = 'progress_board_tasks_v2';
       const ALERTS_KEY = 'progress_board_alerts_v2';
-      const GCAL_CLIENT_ID_KEY = 'progress_gcal_client_id_v1';
-      const GCAL_TOKEN_KEY = 'progress_gcal_token_v1';
-      // Optional: paste your Google OAuth Web Client ID here so all devices pick it up automatically
-      const DEFAULT_GOOGLE_CLIENT_ID = '978319382671-iqutjvn1cn6b2qm8i6tpbbhnpc1ck0ge.apps.googleusercontent.com';
-      const GCAL_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
       const EMOJIS = ['🧠', '💻', '📚', '🏋️', '🗓️', '☕', '🚀', '🎯', '💸', '📝'];
-
-      let gcalAccessToken = null;
-      let gcalTokenExpiresAt = 0;
-      let gcalTokenClient = null;
 
       let tasks = [];
       let alertsEnabled = true;
@@ -661,9 +639,6 @@
       const pomodoroWrapper = document.getElementById('pomodoroWrapper');
 
       const scheduleTaskBtn = document.getElementById('scheduleTaskBtn');
-      const gcalSyncBtn = document.getElementById('gcalSyncBtn');
-      const gcalIcon = document.getElementById('gcalIcon');
-      const gcalLabel = document.getElementById('gcalLabel');
       const alertsToggleBtn = document.getElementById('alertsToggleBtn');
       const alertsToggleBtnMobile = document.getElementById('alertsToggleBtnMobile');
       const alertsIcon = document.getElementById('alertsIcon');
@@ -825,215 +800,6 @@
           alertsToggleBtn.classList.remove('bg-emerald-50', 'text-emerald-800', 'border-emerald-200');
           alertsToggleBtn.classList.add('bg-gray-50', 'text-gray-500');
         }
-      }
-
-      // =========================================================================
-      // GOOGLE CALENDAR SYNC (Direct Google Calendar API via GIS OAuth)
-      // =========================================================================
-      function getGoogleClientId() {
-        if (DEFAULT_GOOGLE_CLIENT_ID && DEFAULT_GOOGLE_CLIENT_ID.trim()) {
-          return DEFAULT_GOOGLE_CLIENT_ID.trim();
-        }
-        try {
-          return (localStorage.getItem(GCAL_CLIENT_ID_KEY) || '').trim();
-        } catch (e) {
-          return '';
-        }
-      }
-
-      function isGcalConnected() {
-        return Boolean(gcalAccessToken && Date.now() < gcalTokenExpiresAt - 30000);
-      }
-
-      function gcalLoadSavedToken() {
-        try {
-          const raw = localStorage.getItem(GCAL_TOKEN_KEY);
-          if (!raw) return;
-          const parsed = JSON.parse(raw);
-          if (parsed && parsed.access_token && parsed.expires_at && Date.now() < parsed.expires_at - 30000) {
-            gcalAccessToken = parsed.access_token;
-            gcalTokenExpiresAt = parsed.expires_at;
-          } else {
-            localStorage.removeItem(GCAL_TOKEN_KEY);
-          }
-        } catch (e) {}
-      }
-
-      function gcalClearToken() {
-        gcalAccessToken = null;
-        gcalTokenExpiresAt = 0;
-        try { localStorage.removeItem(GCAL_TOKEN_KEY); } catch (e) {}
-        updateGcalUI();
-      }
-
-      function updateGcalUI() {
-        if (!gcalSyncBtn || !gcalLabel) return;
-        if (isGcalConnected()) {
-          gcalLabel.textContent = 'GCal ✓';
-          gcalSyncBtn.classList.remove('bg-white', 'text-gray-700', 'border-gray-200');
-          gcalSyncBtn.classList.add('bg-blue-50', 'text-blue-700', 'border-blue-200');
-          gcalSyncBtn.title = 'Google Calendar connected — click to sync unsynced tasks or disconnect';
-        } else {
-          gcalLabel.textContent = 'GCal';
-          gcalSyncBtn.classList.remove('bg-blue-50', 'text-blue-700', 'border-blue-200');
-          gcalSyncBtn.classList.add('bg-white', 'text-gray-700', 'border-gray-200');
-          gcalSyncBtn.title = 'Connect Google Calendar for instant task sync';
-        }
-      }
-
-      function gcalBuildEventPayload(task) {
-        const prefix = task.emoji ? `${task.emoji} ` : '';
-        const suffix = task.completed ? ' ✅' : '';
-        return {
-          summary: `${prefix}${task.title}${suffix}`,
-          description: 'Synced from Progress Task & Reminder Board',
-          start: { dateTime: new Date(task.start_time).toISOString() },
-          end: { dateTime: new Date(task.end_time).toISOString() },
-        };
-      }
-
-      async function gcalRequest(url, options = {}) {
-        if (!isGcalConnected()) return null;
-        const res = await fetch(url, {
-          ...options,
-          headers: {
-            Authorization: `Bearer ${gcalAccessToken}`,
-            'Content-Type': 'application/json',
-            ...(options.headers || {}),
-          },
-        });
-        if (res.status === 401) {
-          gcalClearToken();
-          showToast('Google Calendar', 'Session expired — click GCal to reconnect.', 'slate');
-          return null;
-        }
-        if (res.status === 204 || res.status === 404 || res.status === 410) {
-          return { ok: true, status: res.status };
-        }
-        if (!res.ok) {
-          const text = await res.text().catch(() => '');
-          throw new Error(`Google Calendar API (${res.status}): ${text.slice(0, 140)}`);
-        }
-        return res.json();
-      }
-
-      async function saveGoogleEventId(taskId, googleEventId) {
-        const idx = tasks.findIndex((t) => t.id === taskId);
-        if (idx !== -1) {
-          tasks[idx] = { ...tasks[idx], google_event_id: googleEventId };
-          saveLocalTasks();
-        }
-        if (isCloudMode) {
-          try {
-            await supabaseClient
-              .from('tasks')
-              .update({ google_event_id: googleEventId })
-              .eq('id', taskId);
-          } catch (e) {
-            console.warn('Could not persist google_event_id to Supabase:', e);
-          }
-        }
-      }
-
-      async function gcalSyncCreate(task) {
-        if (!isGcalConnected() || !task) return;
-        try {
-          const created = await gcalRequest(
-            'https://www.googleapis.com/calendar/v3/calendars/primary/events',
-            { method: 'POST', body: JSON.stringify(gcalBuildEventPayload(task)) }
-          );
-          if (created && created.id) {
-            await saveGoogleEventId(task.id, created.id);
-          }
-        } catch (err) {
-          console.error('GCal create error:', err);
-          showToast('Google Calendar Sync', err.message || 'Could not create calendar event.', 'red');
-        }
-      }
-
-      async function gcalSyncUpdate(task) {
-        if (!isGcalConnected() || !task) return;
-        try {
-          if (task.google_event_id) {
-            await gcalRequest(
-              `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(task.google_event_id)}`,
-              { method: 'PATCH', body: JSON.stringify(gcalBuildEventPayload(task)) }
-            );
-          } else {
-            await gcalSyncCreate(task);
-          }
-        } catch (err) {
-          console.error('GCal update error:', err);
-          showToast('Google Calendar Sync', err.message || 'Could not update calendar event.', 'red');
-        }
-      }
-
-      async function gcalSyncDelete(task) {
-        if (!isGcalConnected() || !task || !task.google_event_id) return;
-        try {
-          await gcalRequest(
-            `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(task.google_event_id)}`,
-            { method: 'DELETE' }
-          );
-        } catch (err) {
-          console.error('GCal delete error:', err);
-        }
-      }
-
-      async function gcalSyncAllUnsynced() {
-        if (!isGcalConnected()) return;
-        const unsynced = tasks.filter((t) => !t.google_event_id && !t.completed);
-        if (unsynced.length === 0) {
-          showToast('Google Calendar', 'All active tasks are already synced.', 'green');
-          return;
-        }
-        let syncedCount = 0;
-        for (const t of unsynced) {
-          await gcalSyncCreate(t);
-          syncedCount++;
-        }
-        showToast('Google Calendar', `Synced ${syncedCount} task${syncedCount === 1 ? '' : 's'} to Google Calendar.`, 'green');
-      }
-
-      function connectGoogleCalendar() {
-        let clientId = getGoogleClientId();
-        if (!clientId) {
-          const entered = window.prompt(
-            'Paste your Google OAuth Web Client ID (ends with .apps.googleusercontent.com):'
-          );
-          if (!entered || !entered.trim()) return;
-          clientId = entered.trim();
-          try { localStorage.setItem(GCAL_CLIENT_ID_KEY, clientId); } catch (e) {}
-        }
-
-        if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
-          showToast('Google Calendar', 'Google sign-in script is still loading — try again in a second.', 'slate');
-          return;
-        }
-
-        gcalTokenClient = window.google.accounts.oauth2.initTokenClient({
-          client_id: clientId,
-          scope: GCAL_SCOPE,
-          callback: async (resp) => {
-            if (resp.error) {
-              showToast('Google Calendar', resp.error_description || resp.error, 'red');
-              return;
-            }
-            gcalAccessToken = resp.access_token;
-            gcalTokenExpiresAt = Date.now() + (Number(resp.expires_in) || 3600) * 1000;
-            try {
-              localStorage.setItem(
-                GCAL_TOKEN_KEY,
-                JSON.stringify({ access_token: gcalAccessToken, expires_at: gcalTokenExpiresAt })
-              );
-            } catch (e) {}
-            updateGcalUI();
-            showToast('Google Calendar Connected', 'New & edited tasks will sync instantly.', 'green');
-            await gcalSyncAllUnsynced();
-          },
-        });
-
-        gcalTokenClient.requestAccessToken({ prompt: '' });
       }
 
       // =========================================================================
@@ -1213,7 +979,6 @@
             saveLocalTasks();
             renderAll(true);
             setSyncStatus('synced');
-            gcalSyncCreate(data);
             return data;
           } catch (err) {
             console.error('Supabase insert error:', err);
@@ -1226,7 +991,6 @@
           if (Date.now() >= new Date(localTask.start_time).getTime()) notifiedStartIds.add(localTask.id);
           saveLocalTasks();
           renderAll(true);
-          gcalSyncCreate(localTask);
           return localTask;
         }
       }
@@ -1255,10 +1019,6 @@
               .eq('id', id);
             if (error) throw error;
             setSyncStatus('synced');
-            if ('title' in updates || 'emoji' in updates || 'start_time' in updates || 'end_time' in updates || 'completed' in updates) {
-              const updatedTask = tasks.find((t) => t.id === id);
-              if (updatedTask) gcalSyncUpdate(updatedTask);
-            }
           } catch (err) {
             const rollbackIdx = tasks.findIndex((t) => t.id === id);
             if (rollbackIdx !== -1) tasks[rollbackIdx] = previous;
@@ -1274,7 +1034,6 @@
       }
 
       async function deleteTaskRecord(id) {
-        const targetTask = tasks.find((t) => t.id === id);
         const previous = [...tasks];
         tasks = tasks.filter((t) => t.id !== id);
         notifiedStartIds.delete(id);
@@ -1290,7 +1049,6 @@
               .eq('id', id);
             if (error) throw error;
             setSyncStatus('synced');
-            if (targetTask) gcalSyncDelete(targetTask);
           } catch (err) {
             tasks = previous;
             saveLocalTasks();
@@ -1301,7 +1059,6 @@
         } else {
           saveLocalTasks();
           renderAll(true);
-          if (targetTask) gcalSyncDelete(targetTask);
         }
       }
 
@@ -2104,26 +1861,6 @@
       // =========================================================================
       // BOOTSTRAP
       // =========================================================================
-      if (gcalSyncBtn) {
-        gcalSyncBtn.addEventListener('click', () => {
-          if (isGcalConnected()) {
-            const syncNow = window.confirm(
-              'Google Calendar is connected.\n\nClick OK to sync any unsynced tasks now, or Cancel to disconnect.'
-            );
-            if (syncNow) {
-              gcalSyncAllUnsynced();
-            } else {
-              gcalClearToken();
-              showToast('Google Calendar', 'Disconnected from Google Calendar.', 'slate');
-            }
-          } else {
-            connectGoogleCalendar();
-          }
-        });
-      }
-      gcalLoadSavedToken();
-      updateGcalUI();
-
       try {
         const savedAlerts = localStorage.getItem(ALERTS_KEY);
         if (savedAlerts !== null) alertsEnabled = savedAlerts === 'true';
