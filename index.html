@@ -315,6 +315,17 @@
               <span>Schedule</span>
             </button>
 
+            <!-- 4. Import Google Calendar Events & World Holidays -->
+            <button
+              id="importCalBtn"
+              type="button"
+              class="hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 active:scale-[0.98] transition-all cursor-pointer"
+              title="Import upcoming Google Calendar events & world holidays"
+            >
+              <span>📥</span>
+              <span id="importCalLabel">Import Cal</span>
+            </button>
+
             <!-- Desktop Sound/Alerts Toggle -->
             <button
               id="alertsToggleBtn"
@@ -639,6 +650,8 @@
       const pomodoroWrapper = document.getElementById('pomodoroWrapper');
 
       const scheduleTaskBtn = document.getElementById('scheduleTaskBtn');
+      const importCalBtn = document.getElementById('importCalBtn');
+      const importCalLabel = document.getElementById('importCalLabel');
       const alertsToggleBtn = document.getElementById('alertsToggleBtn');
       const alertsToggleBtnMobile = document.getElementById('alertsToggleBtnMobile');
       const alertsIcon = document.getElementById('alertsIcon');
@@ -1248,7 +1261,16 @@
       function buildTaskRowHtml(task, state) {
         const isCompleted = state.phase === 'completed';
         const isInProgress = state.phase === 'in-progress';
+        const isUpcoming = state.phase === 'upcoming';
         const isManual = task.progress_mode === 'manual';
+
+        const startDateObj = new Date(task.start_time);
+        const startDateKey = toDateKey(startDateObj);
+        const todayKey = toDateKey(new Date());
+        const showDatePill = isUpcoming && startDateKey !== todayKey;
+        const datePillText = showDatePill
+          ? startDateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+          : '';
 
         const labelColorClass =
           state.phase === 'overdue'
@@ -1268,6 +1290,11 @@
                 <span class="text-[15px] sm:text-base font-bold text-gray-900 truncate ${isCompleted ? 'line-through text-gray-500' : ''}">
                   ${escapeHtml(task.title)}
                 </span>
+                ${
+                  showDatePill
+                    ? `<span class="shrink-0 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold uppercase tracking-wide">${escapeHtml(datePillText)}</span>`
+                    : ''
+                }
               </div>
               <span
                 class="text-xs sm:text-sm font-semibold tabular-nums shrink-0 ${labelColorClass}"
@@ -1432,10 +1459,23 @@
           else groups.completed.push(t);
         });
 
-        groups.overdue.sort((a, b) => new Date(a.end_time) - new Date(b.end_time));
-        groups.inProgress.sort((a, b) => new Date(a.end_time) - new Date(b.end_time));
-        groups.upcoming.sort((a, b) => new Date(a.start_time) - new Date(b.start_time));
-        groups.completed.sort((a, b) => new Date(b.end_time) - new Date(a.end_time));
+        const byStartThenEnd = (a, b) =>
+          new Date(a.start_time) - new Date(b.start_time) ||
+          new Date(a.end_time) - new Date(b.end_time) ||
+          String(a.title || '').localeCompare(String(b.title || ''));
+        const byEndThenStart = (a, b) =>
+          new Date(a.end_time) - new Date(b.end_time) ||
+          new Date(a.start_time) - new Date(b.start_time) ||
+          String(a.title || '').localeCompare(String(b.title || ''));
+
+        groups.overdue.sort(byEndThenStart);
+        groups.inProgress.sort(byEndThenStart);
+        groups.upcoming.sort(byStartThenEnd);
+        groups.completed.sort(
+          (a, b) =>
+            new Date(b.end_time) - new Date(a.end_time) ||
+            String(a.title || '').localeCompare(String(b.title || ''))
+        );
 
         const sig = [
           'F:' + (selectedDateKey || 'ALL'),
@@ -1867,6 +1907,39 @@
 
       if (isCloudMode) {
         cloudSyncBadge.classList.remove('hidden');
+        if (importCalBtn) {
+          importCalBtn.classList.remove('hidden');
+          importCalBtn.addEventListener('click', async () => {
+            if (importCalBtn.disabled) return;
+            importCalBtn.disabled = true;
+            if (importCalLabel) importCalLabel.textContent = 'Importing…';
+            try {
+              const res = await fetch(`${SUPABASE_URL}/functions/v1/import-google-calendar?days=60`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  apikey: SUPABASE_KEY,
+                },
+              });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+              await loadTasks(false);
+              showToast(
+                'Calendar Imported',
+                data.imported > 0
+                  ? `Added ${data.imported} upcoming event${data.imported === 1 ? '' : 's'} & holidays.`
+                  : 'All upcoming events & holidays are already on your board.',
+                'green'
+              );
+            } catch (err) {
+              console.error('Calendar import error:', err);
+              showToast('Import Failed', err.message || 'Deploy import-google-calendar Edge Function first.', 'red');
+            } finally {
+              importCalBtn.disabled = false;
+              if (importCalLabel) importCalLabel.textContent = 'Import Cal';
+            }
+          });
+        }
         setupRealtimeSubscription();
 
         // Keep phone & desktop in sync when returning from background or reconnecting

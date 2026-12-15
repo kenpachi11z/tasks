@@ -261,6 +261,23 @@ Deno.serve(async (req: Request) => {
     const payload: WebhookPayload = await req.json();
     const { type, record, old_record } = payload;
 
+    // Skip rows imported from Google Calendar (they already have google_event_id on INSERT)
+    if (type === "INSERT" && record?.google_event_id) {
+      return new Response(
+        JSON.stringify({ ok: true, skipped: "imported calendar event" }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
+    // Skip read-only external holiday/festival calendars (prefixed with "ext:")
+    const activeEventId = record?.google_event_id || old_record?.google_event_id || "";
+    if (activeEventId.startsWith("ext:")) {
+      return new Response(
+        JSON.stringify({ ok: true, skipped: "read-only holiday/festival calendar" }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
     // Prevent infinite webhook loop when we write google_event_id back,
     // and skip updates that don't affect Google Calendar (e.g. manual_percent)
     if (
