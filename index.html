@@ -1429,12 +1429,22 @@
         const isManual = task.progress_mode === 'manual';
 
         const startDateObj = new Date(task.start_time);
+        const endDateObj = new Date(task.end_time);
         const startDateKey = toDateKey(startDateObj);
         const todayKey = toDateKey(new Date());
-        const showDatePill = isUpcoming && startDateKey !== todayKey;
-        const datePillText = showDatePill
-          ? startDateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-          : '';
+        const durationMs = endDateObj.getTime() - startDateObj.getTime();
+        const isAllDay =
+          durationMs >= 23.5 * 60 * 60 * 1000 &&
+          durationMs <= 24.5 * 60 * 60 * 1000 &&
+          ((startDateObj.getUTCHours() === 0 && startDateObj.getUTCMinutes() === 0) ||
+            (startDateObj.getHours() === 0 && startDateObj.getMinutes() === 0));
+        const timePart = isAllDay
+          ? 'All day'
+          : startDateObj.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+        const startMetaText =
+          startDateKey === todayKey
+            ? timePart
+            : `${startDateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${timePart}`;
 
         const labelColorClass =
           state.phase === 'overdue'
@@ -1447,18 +1457,14 @@
 
         return `
           <div class="task-row py-3.5 first:pt-1 last:pb-1 ${isCompleted ? 'opacity-65' : ''}" data-task-id="${task.id}">
-            <!-- Top Row: Emoji + Title | Countdown -->
+            <!-- Top Row: Emoji + Title + Start Time | Countdown -->
             <div class="flex items-baseline justify-between gap-3 mb-2">
-              <div class="flex items-center gap-2 min-w-0">
+              <div class="flex items-baseline gap-2 min-w-0">
                 <span class="text-lg leading-none select-none shrink-0">${escapeHtml(task.emoji)}</span>
                 <span class="text-[15px] sm:text-base font-bold text-gray-900 truncate ${isCompleted ? 'line-through text-gray-500' : ''}">
                   ${escapeHtml(task.title)}
                 </span>
-                ${
-                  showDatePill
-                    ? `<span class="shrink-0 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold uppercase tracking-wide">${escapeHtml(datePillText)}</span>`
-                    : ''
-                }
+                <span class="shrink-0 text-[11px] font-medium text-gray-400 tabular-nums">${escapeHtml(startMetaText)}</span>
               </div>
               <span
                 class="text-xs sm:text-sm font-semibold tabular-nums shrink-0 ${labelColorClass}"
