@@ -21,6 +21,8 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Progress" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="apple-touch-icon" href="favicon.svg" />
   <link rel="manifest" href="manifest.json" />
   <title>Progress — Task & Reminder Board</title>
   <!-- Google Font: Inter -->
@@ -359,7 +361,10 @@
           <div class="flex items-center justify-between sm:justify-start gap-3">
             <div>
               <div class="flex items-center gap-2.5 flex-wrap">
-                <h1 class="text-2xl font-extrabold tracking-tight text-gray-900">Progress</h1>
+                <h1 class="text-2xl font-extrabold tracking-tight text-gray-900 flex items-center gap-2">
+                  <span aria-hidden="true">✅</span>
+                  <span>Progress</span>
+                </h1>
                 <!-- Cloud Synced Badge (visible in Supabase mode) -->
                 <div id="cloudSyncBadge" class="hidden inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 transition-colors">
                   <span id="cloudSyncDot" class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
