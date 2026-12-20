@@ -683,45 +683,33 @@
       </div>
 
       <!-- =================================================================== -->
-      <!-- SUB-PAGE 2: KANBAN PROJECTS WORKSPACE                               -->
+      <!-- SUB-PAGE 2: KANBAN PROJECTS WORKSPACE (All boards stacked)          -->
       <!-- =================================================================== -->
-      <div id="kanbanPageView" class="hidden space-y-4">
-        <!-- Project Tabs & New Project Button -->
-        <section class="bg-white border border-gray-200 rounded-xl px-4 py-3.5 sm:px-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-          <div class="flex items-center justify-between gap-2 flex-wrap">
+      <div id="kanbanPageView" class="hidden space-y-5">
+        <!-- Sticky Project Jump Bar + Priority Filter + New Project Button -->
+        <section class="sticky top-3 z-20 bg-white/95 backdrop-blur-xs border border-gray-200 rounded-xl px-4 py-3 sm:px-5 shadow-sm">
+          <div class="flex items-center justify-between gap-2.5 flex-wrap">
             <div id="kanbanProjectTabs" class="flex items-center gap-1.5 flex-wrap">
-              <!-- Populated by JS -->
+              <!-- Populated by JS (click to smooth-scroll to any board) -->
             </div>
-            <button
-              id="newKanbanProjectBtn"
-              type="button"
-              class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-900 text-white hover:bg-gray-800 transition-colors cursor-pointer shrink-0"
-            >
-              <span>+</span>
-              <span>New Project</span>
-            </button>
-          </div>
-        </section>
-
-        <!-- Active Project Header + Live Inline Metrics -->
-        <section id="kanbanProjectHeader" class="bg-white border border-gray-200 rounded-xl px-5 py-4 sm:px-6 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-          <!-- Populated by JS -->
-        </section>
-
-        <!-- 3-Column Project Kanban Board -->
-        <section id="kanbanSection" class="bg-white border border-gray-200 rounded-xl px-4 py-4 sm:px-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3 pb-3 border-b border-gray-100">
             <div class="flex items-center gap-2 flex-wrap">
-              <span class="text-xs font-bold uppercase tracking-wider text-gray-500">Priority:</span>
               <div id="kanbanPriorityFilters" class="inline-flex items-center gap-1"></div>
+              <button
+                id="newKanbanProjectBtn"
+                type="button"
+                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-900 text-white hover:bg-gray-800 transition-colors cursor-pointer shrink-0"
+              >
+                <span>+</span>
+                <span>New Project</span>
+              </button>
             </div>
-            <div id="kanbanTagFilters" class="flex items-center gap-1 flex-wrap"></div>
-          </div>
-
-          <div id="kanbanGrid" class="grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-5">
-            <!-- Populated by JS -->
           </div>
         </section>
+
+        <!-- All Project Kanban Boards Stacked Vertically -->
+        <div id="kanbanBoardsStack" class="space-y-6">
+          <!-- Populated by JS -->
+        </div>
       </div>
 
     </main>
@@ -998,15 +986,13 @@
       const kanbanPageView = document.getElementById('kanbanPageView');
       const kanbanProjectTabs = document.getElementById('kanbanProjectTabs');
       const newKanbanProjectBtn = document.getElementById('newKanbanProjectBtn');
-      const kanbanProjectHeader = document.getElementById('kanbanProjectHeader');
       const kanbanPriorityFilters = document.getElementById('kanbanPriorityFilters');
+      const kanbanBoardsStack = document.getElementById('kanbanBoardsStack');
 
       const boardContainer = document.getElementById('boardContainer');
       const emptyState = document.getElementById('emptyState');
       const emptyStateTitle = document.getElementById('emptyStateTitle');
       const emptyStateSubtitle = document.getElementById('emptyStateSubtitle');
-      const kanbanGrid = document.getElementById('kanbanGrid');
-      const kanbanTagFilters = document.getElementById('kanbanTagFilters');
 
       const taskModalBackdrop = document.getElementById('taskModalBackdrop');
       const modalTitle = document.getElementById('modalTitle');
@@ -1537,7 +1523,34 @@
             history.replaceState(null, '', desiredHash || window.location.pathname + window.location.search);
           }
         } catch (e) {}
-        if (activePage === 'kanban') renderKanban(true);
+        if (activePage === 'kanban') {
+          renderKanban(true);
+          if (projectId) {
+            requestAnimationFrame(() => scrollToKanbanProject(projectId));
+          }
+        }
+      }
+
+      function scrollToKanbanProject(projectId) {
+        if (!projectId) return;
+        activeKanbanProjectId = projectId;
+        const targetEl = document.getElementById(`kanban-project-${projectId}`);
+        if (targetEl) {
+          targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        // Highlight active jump pill without re-rendering all boards
+        if (kanbanProjectTabs) {
+          kanbanProjectTabs.querySelectorAll('[data-select-project]').forEach((btn) => {
+            const isSel = btn.getAttribute('data-select-project') === projectId;
+            btn.classList.toggle('bg-gray-900', isSel);
+            btn.classList.toggle('text-white', isSel);
+            btn.classList.toggle('border-gray-900', isSel);
+            btn.classList.toggle('shadow-xs', isSel);
+            btn.classList.toggle('bg-gray-50', !isSel);
+            btn.classList.toggle('text-gray-700', !isSel);
+            btn.classList.toggle('border-gray-200', !isSel);
+          });
+        }
       }
 
       function getKanbanStatus(task, now = Date.now()) {
@@ -2195,6 +2208,9 @@
         boardContainer.innerHTML = sectionsHtml.join('');
       }
 
+      const kanbanDoneExpandedProjects = new Set();
+      const kanbanTagFilterByProject = new Map();
+
       function renderKanban(forceFull = true) {
         const projects = tasks
           .filter((t) => isKanbanProject(t))
@@ -2202,73 +2218,61 @@
 
         if (navKanbanCount) navKanbanCount.textContent = String(projects.length);
 
-        if (activePage !== 'kanban' || !kanbanGrid || !kanbanProjectTabs || !kanbanProjectHeader) {
+        if (activePage !== 'kanban' || !kanbanBoardsStack || !kanbanProjectTabs) {
           return;
         }
 
         if (projects.length === 0) {
           kanbanProjectTabs.innerHTML = `<span class="text-xs text-gray-400">No Kanban projects yet — click + New Project or add the "Kanban" tag to any task.</span>`;
-          kanbanProjectHeader.innerHTML = `
-            <div class="text-center py-6">
+          if (kanbanPriorityFilters) kanbanPriorityFilters.innerHTML = '';
+          kanbanBoardsStack.innerHTML = `
+            <section class="bg-white border border-gray-200 rounded-xl px-6 py-10 text-center">
               <div class="text-3xl mb-2">🗂️</div>
               <p class="text-sm font-bold text-gray-900">Start your first long-term Kanban project</p>
               <p class="text-xs text-gray-500 mt-1">Tag any task with <strong>Kanban</strong> or click <strong>+ New Project</strong> above.</p>
-            </div>
+            </section>
           `;
-          kanbanGrid.innerHTML = '';
-          if (kanbanPriorityFilters) kanbanPriorityFilters.innerHTML = '';
-          if (kanbanTagFilters) kanbanTagFilters.innerHTML = '';
           return;
         }
 
         if (!activeKanbanProjectId || !projects.some((p) => p.id === activeKanbanProjectId)) {
           activeKanbanProjectId = projects[0].id;
         }
-        const project = projects.find((p) => p.id === activeKanbanProjectId) || projects[0];
         const now = Date.now();
-        const st = getTaskState(project, now);
-        const allSubs = getSubtasks(project);
-
-        const todoAll = allSubs.filter((s) => getSubtaskStatus(s) === 'todo');
-        const doingAll = allSubs.filter((s) => getSubtaskStatus(s) === 'doing');
-        const doneAll = allSubs.filter((s) => getSubtaskStatus(s) === 'done');
-
-        const cardTags = Array.from(
-          new Set(allSubs.map((s) => (s.tag || '').trim()).filter(Boolean))
-        ).sort((a, b) => a.localeCompare(b));
-
-        if (kanbanSelectedTag && !cardTags.includes(kanbanSelectedTag)) {
-          kanbanSelectedTag = null;
-        }
 
         const kanbanSig = [
-          'P:' + project.id,
-          'PRJ:' + projects.map((p) => `${p.id}:${p.title}:${p.emoji}:${getSubtasks(p).length}`).join(','),
-          'M:' + `${project.title}|${project.emoji}|${project.progress_mode}|${project.manual_percent}|${project.end_time}|${project.notes || ''}|${getTags(project).join(',')}`,
           'PF:' + (kanbanPriorityFilter || ''),
-          'TF:' + (kanbanSelectedTag || ''),
-          'D:' + (showAllKanbanDone ? 'A' : '3'),
-          'S:' + allSubs.map((s) => `${s.id}:${getSubtaskStatus(s)}:${s.priority || 'med'}:${s.tag || ''}:${s.text}:${s.note || ''}`).join('|'),
+          'DE:' + Array.from(kanbanDoneExpandedProjects).sort().join(','),
+          'TF:' + Array.from(kanbanTagFilterByProject.entries()).map(([k, v]) => `${k}=${v}`).sort().join(','),
+          ...projects.map((p) => {
+            const subs = getSubtasks(p);
+            return `${p.id}|${p.title}|${p.emoji}|${p.progress_mode}|${p.manual_percent}|${p.end_time}|${p.notes || ''}|${getTags(p).join(',')}|${subs
+              .map((s) => `${s.id}:${getSubtaskStatus(s)}:${s.priority || 'med'}:${s.tag || ''}:${s.text}:${s.note || ''}`)
+              .join(';')}`;
+          }),
         ].join('||');
 
         if (!forceFull && kanbanSig === lastKanbanSignature) {
-          const barEl = kanbanProjectHeader.querySelector('[data-project-bar]');
-          const labelEl = kanbanProjectHeader.querySelector('[data-project-label]');
-          if (barEl) {
-            barEl.style.width = `${st.percent.toFixed(2)}%`;
-            barEl.style.backgroundColor = st.barColor;
-          }
-          if (labelEl) labelEl.textContent = st.label;
+          projects.forEach((project) => {
+            const st = getTaskState(project, now);
+            const barEl = kanbanBoardsStack.querySelector(`[data-project-bar="${project.id}"]`);
+            const labelEl = kanbanBoardsStack.querySelector(`[data-project-label="${project.id}"]`);
+            if (barEl) {
+              barEl.style.width = `${st.percent.toFixed(2)}%`;
+              barEl.style.backgroundColor = st.barColor;
+            }
+            if (labelEl) labelEl.textContent = st.label;
+          });
           return;
         }
         lastKanbanSignature = kanbanSig;
 
-        // 1. Project Tabs
+        // 1. Sticky Top Project Jump Bar
         kanbanProjectTabs.innerHTML = projects
           .map((p) => {
             const pSubs = getSubtasks(p);
             const pDone = pSubs.filter((s) => getSubtaskStatus(s) === 'done').length;
-            const isSel = p.id === project.id;
+            const isSel = p.id === activeKanbanProjectId;
             return `
               <button
                 type="button"
@@ -2289,133 +2293,7 @@
           })
           .join('');
 
-        // 2. Active Project Header + Seamless Inline Metric Switchers
-        const endDateVal = toDateKey(new Date(project.end_time));
-        const projectTags = getTags(project);
-        const isManual = project.progress_mode === 'manual';
-        const pctDisplay = Math.round(st.percent);
-
-        kanbanProjectHeader.innerHTML = `
-          <div class="space-y-3">
-            <!-- Top Row: Title + Live Stats + Edit Modal -->
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <div class="flex items-center gap-2 min-w-0">
-                <span class="text-2xl leading-none shrink-0">${escapeHtml(project.emoji)}</span>
-                <h2 class="text-base sm:text-lg font-extrabold text-gray-900 truncate">${escapeHtml(project.title)}</h2>
-                <button
-                  type="button"
-                  data-proj-action="edit-modal"
-                  data-id="${project.id}"
-                  class="px-2 py-0.5 rounded-md text-[11px] font-medium text-gray-500 hover:text-gray-900 hover:bg-gray-100 cursor-pointer shrink-0"
-                  title="Edit project settings"
-                >
-                  ✎ Edit
-                </button>
-              </div>
-              <div class="flex items-center gap-2 text-xs font-semibold tabular-nums flex-wrap">
-                <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">${todoAll.length} To Do</span>
-                <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">${doingAll.length} Active</span>
-                <span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">${doneAll.length} Done</span>
-                <span class="text-emerald-700 font-bold" data-project-label>${escapeHtml(st.label)}</span>
-              </div>
-            </div>
-
-            <!-- Live Thin Project Progress Bar -->
-            <div class="w-full h-2.5 bg-[#eeeeee] rounded-full overflow-hidden">
-              <div
-                class="progress-fill h-full rounded-full"
-                data-project-bar
-                style="width: ${st.percent.toFixed(2)}%; background-color: ${st.barColor};"
-              ></div>
-            </div>
-
-            <!-- On-the-Go Metric Switchers (Mode, Slider, Target Date, Tags) -->
-            <div class="flex flex-wrap items-center justify-between gap-2.5 pt-1 text-xs">
-              <div class="flex items-center gap-2 flex-wrap">
-                <!-- Progress Mode Switcher -->
-                <div class="inline-flex rounded-md border border-gray-200 bg-gray-50 p-0.5 text-[11px] font-medium">
-                  <button
-                    type="button"
-                    data-proj-action="set-mode"
-                    data-mode="time"
-                    data-id="${project.id}"
-                    class="px-2 py-0.5 rounded ${!isManual ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-800'} cursor-pointer"
-                    title="Auto progress from sub-tasks (or time if no sub-tasks)"
-                  >
-                    Auto (${pctDisplay}%)
-                  </button>
-                  <button
-                    type="button"
-                    data-proj-action="set-mode"
-                    data-mode="manual"
-                    data-id="${project.id}"
-                    class="px-2 py-0.5 rounded ${isManual ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-800'} cursor-pointer"
-                  >
-                    Manual %
-                  </button>
-                </div>
-                ${
-                  isManual
-                    ? `<input type="range" min="0" max="100" value="${Math.round(project.manual_percent || 0)}" data-proj-action="manual-slider" data-id="${project.id}" class="manual-slider w-24 cursor-pointer" />`
-                    : ''
-                }
-
-                <!-- Target End Date Quick Picker -->
-                <label class="inline-flex items-center gap-1 text-[11px] text-gray-500">
-                  <span>Target:</span>
-                  <input
-                    type="date"
-                    value="${endDateVal}"
-                    data-proj-action="change-deadline"
-                    data-id="${project.id}"
-                    class="px-2 py-0.5 rounded-md border border-gray-200 bg-gray-50 text-[11px] font-semibold text-gray-700 cursor-pointer"
-                  />
-                </label>
-              </div>
-
-              <!-- Project Tags -->
-              <div class="flex items-center gap-1 flex-wrap">
-                ${projectTags
-                  .map(
-                    (tg) => `
-                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold ${getTagPillClasses(tg)}">
-                        ${escapeHtml(tg)}
-                        ${
-                          tg.toLowerCase() !== 'kanban'
-                            ? `<button type="button" data-proj-action="remove-tag" data-id="${project.id}" data-tag="${escapeHtml(tg)}" class="hover:opacity-60 font-bold cursor-pointer">×</button>`
-                            : ''
-                        }
-                      </span>
-                    `
-                  )
-                  .join('')}
-                <button
-                  type="button"
-                  data-proj-action="add-tag"
-                  data-id="${project.id}"
-                  class="px-2 py-0.5 rounded-full border border-dashed border-gray-300 text-[10px] font-semibold text-gray-500 hover:text-gray-900 cursor-pointer"
-                >
-                  + Tag
-                </button>
-              </div>
-            </div>
-
-            <!-- Inline Project Short Note -->
-            <div>
-              <input
-                type="text"
-                data-proj-action="inline-note"
-                data-id="${project.id}"
-                value="${escapeHtml(project.notes || '')}"
-                maxlength="500"
-                placeholder="📝 Add a project goal, link, or short note..."
-                class="w-full px-3 py-1.5 rounded-lg border border-gray-200 bg-gray-50 text-xs text-gray-700 placeholder-gray-400 focus:outline-none focus:border-emerald-500"
-              />
-            </div>
-          </div>
-        `;
-
-        // 3. Priority & Card Tag Filter Bars
+        // 2. Global Priority Filter Pills
         if (kanbanPriorityFilters) {
           const prios = [
             { key: '', label: 'All' },
@@ -2429,7 +2307,7 @@
                 <button
                   type="button"
                   data-kanban-priority="${pr.key}"
-                  class="px-2 py-0.5 rounded-full text-[11px] font-semibold border cursor-pointer ${
+                  class="px-2 py-1 rounded-full text-[11px] font-semibold border cursor-pointer ${
                     (kanbanPriorityFilter || '') === pr.key
                       ? 'bg-gray-900 text-white border-gray-900'
                       : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
@@ -2442,188 +2320,310 @@
             .join('');
         }
 
-        if (kanbanTagFilters) {
-          if (cardTags.length > 0) {
-            kanbanTagFilters.innerHTML = [
-              `<button type="button" data-kanban-tag="" class="px-2 py-0.5 rounded-full text-[11px] font-semibold border cursor-pointer ${
-                !kanbanSelectedTag
-                  ? 'bg-gray-900 text-white border-gray-900'
-                  : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
-              }">All Tags</button>`,
-              ...cardTags.map(
-                (tag) =>
-                  `<button type="button" data-kanban-tag="${escapeHtml(tag)}" class="px-2 py-0.5 rounded-full text-[11px] font-semibold border cursor-pointer ${
-                    kanbanSelectedTag === tag
-                      ? 'bg-gray-900 text-white border-gray-900'
-                      : `${getTagPillClasses(tag)} hover:opacity-85`
-                  }">${escapeHtml(tag)}</button>`
-              ),
-            ].join('');
-          } else {
-            kanbanTagFilters.innerHTML = '';
-          }
-        }
+        // 3. Render ALL Project Boards Stacked Vertically
+        kanbanBoardsStack.innerHTML = projects
+          .map((project) => {
+            const st = getTaskState(project, now);
+            const allSubs = getSubtasks(project);
+            const todoAll = allSubs.filter((s) => getSubtaskStatus(s) === 'todo');
+            const doingAll = allSubs.filter((s) => getSubtaskStatus(s) === 'doing');
+            const doneAll = allSubs.filter((s) => getSubtaskStatus(s) === 'done');
 
-        // 4. Filter & Render 3 Kanban Columns for Project Sub-tasks
-        const matchesFilters = (sub) => {
-          if (kanbanPriorityFilter && (sub.priority || 'med') !== kanbanPriorityFilter) return false;
-          if (kanbanSelectedTag && (sub.tag || '').trim() !== kanbanSelectedTag) return false;
-          return true;
-        };
+            const cardTags = Array.from(
+              new Set(allSubs.map((s) => (s.tag || '').trim()).filter(Boolean))
+            ).sort((a, b) => a.localeCompare(b));
 
-        const cols = [
-          { key: 'todo', title: 'To Do', dot: 'bg-slate-400', items: todoAll.filter(matchesFilters) },
-          { key: 'doing', title: 'In Progress', dot: 'bg-emerald-500', items: doingAll.filter(matchesFilters) },
-          { key: 'done', title: 'Done', dot: 'bg-gray-400', items: doneAll.filter(matchesFilters) },
-        ];
+            let activeCardTag = kanbanTagFilterByProject.get(project.id) || null;
+            if (activeCardTag && !cardTags.includes(activeCardTag)) {
+              kanbanTagFilterByProject.delete(project.id);
+              activeCardTag = null;
+            }
 
-        kanbanGrid.innerHTML = cols
-          .map((col) => {
-            const displayItems =
-              col.key === 'done' && !showAllKanbanDone
-                ? col.items.slice(0, 3)
-                : col.items;
-            const hiddenDoneCount =
-              col.key === 'done' ? Math.max(0, col.items.length - displayItems.length) : 0;
+            const matchesFilters = (sub) => {
+              if (kanbanPriorityFilter && (sub.priority || 'med') !== kanbanPriorityFilter) return false;
+              if (activeCardTag && (sub.tag || '').trim() !== activeCardTag) return false;
+              return true;
+            };
+
+            const cols = [
+              { key: 'todo', title: 'To Do', dot: 'bg-slate-400', items: todoAll.filter(matchesFilters) },
+              { key: 'doing', title: 'In Progress', dot: 'bg-emerald-500', items: doingAll.filter(matchesFilters) },
+              { key: 'done', title: 'Done', dot: 'bg-gray-400', items: doneAll.filter(matchesFilters) },
+            ];
+
+            const showAllDone = kanbanDoneExpandedProjects.has(project.id);
+            const endDateVal = toDateKey(new Date(project.end_time));
+            const projectTags = getTags(project);
+            const isManual = project.progress_mode === 'manual';
+            const pctDisplay = Math.round(st.percent);
 
             return `
-              <div
-                data-kanban-col="${col.key}"
-                class="kanban-col flex flex-col bg-gray-50 border border-gray-200 rounded-xl p-3 min-h-[240px] transition-colors"
+              <article
+                id="kanban-project-${project.id}"
+                class="scroll-mt-24 bg-white border border-gray-200 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-4"
               >
-                <div class="flex items-center justify-between mb-2.5 pb-2 border-b border-gray-200/70">
-                  <div class="flex items-center gap-2">
-                    <span class="w-2 h-2 rounded-full ${col.dot}"></span>
-                    <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700">${col.title}</h3>
+                <!-- Project Header + Seamless Inline Metrics -->
+                <div class="space-y-3 pb-4 border-b border-gray-100">
+                  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="text-2xl leading-none shrink-0">${escapeHtml(project.emoji)}</span>
+                      <h2 class="text-base sm:text-lg font-extrabold text-gray-900 truncate">${escapeHtml(project.title)}</h2>
+                      <button
+                        type="button"
+                        data-proj-action="edit-modal"
+                        data-id="${project.id}"
+                        class="px-2 py-0.5 rounded-md text-[11px] font-medium text-gray-500 hover:text-gray-900 hover:bg-gray-100 cursor-pointer shrink-0"
+                        title="Edit project settings"
+                      >
+                        ✎ Edit
+                      </button>
+                    </div>
+                    <div class="flex items-center gap-2 text-xs font-semibold tabular-nums flex-wrap">
+                      <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">${todoAll.length} To Do</span>
+                      <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">${doingAll.length} Active</span>
+                      <span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">${doneAll.length} Done</span>
+                      <span class="text-emerald-700 font-bold" data-project-label="${project.id}">${escapeHtml(st.label)}</span>
+                    </div>
                   </div>
-                  <div class="flex items-center gap-1.5">
-                    ${
-                      col.key === 'done' && col.items.length > 3
-                        ? `<button type="button" data-action="kanban-toggle-done-all" class="text-[10px] font-semibold text-gray-400 hover:text-gray-700 cursor-pointer">${
-                            showAllKanbanDone ? 'Top 3' : 'All'
-                          }</button>`
-                        : ''
-                    }
-                    <span class="text-[11px] font-semibold text-gray-500 bg-white border border-gray-200 px-2 py-0.5 rounded-full tabular-nums">
-                      ${col.items.length}
-                    </span>
+
+                  <!-- Live Project Progress Bar -->
+                  <div class="w-full h-2.5 bg-[#eeeeee] rounded-full overflow-hidden">
+                    <div
+                      class="progress-fill h-full rounded-full"
+                      data-project-bar="${project.id}"
+                      style="width: ${st.percent.toFixed(2)}%; background-color: ${st.barColor};"
+                    ></div>
                   </div>
-                </div>
 
-                <div class="space-y-2 flex-1">
+                  <!-- On-the-Go Metric Switchers -->
+                  <div class="flex flex-wrap items-center justify-between gap-2.5 pt-0.5 text-xs">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <div class="inline-flex rounded-md border border-gray-200 bg-gray-50 p-0.5 text-[11px] font-medium">
+                        <button
+                          type="button"
+                          data-proj-action="set-mode"
+                          data-mode="time"
+                          data-id="${project.id}"
+                          class="px-2 py-0.5 rounded ${!isManual ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-800'} cursor-pointer"
+                        >
+                          Auto (${pctDisplay}%)
+                        </button>
+                        <button
+                          type="button"
+                          data-proj-action="set-mode"
+                          data-mode="manual"
+                          data-id="${project.id}"
+                          class="px-2 py-0.5 rounded ${isManual ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-800'} cursor-pointer"
+                        >
+                          Manual %
+                        </button>
+                      </div>
+                      ${
+                        isManual
+                          ? `<input type="range" min="0" max="100" value="${Math.round(project.manual_percent || 0)}" data-proj-action="manual-slider" data-id="${project.id}" class="manual-slider w-24 cursor-pointer" />`
+                          : ''
+                      }
+                      <label class="inline-flex items-center gap-1 text-[11px] text-gray-500">
+                        <span>Target:</span>
+                        <input
+                          type="date"
+                          value="${endDateVal}"
+                          data-proj-action="change-deadline"
+                          data-id="${project.id}"
+                          class="px-2 py-0.5 rounded-md border border-gray-200 bg-gray-50 text-[11px] font-semibold text-gray-700 cursor-pointer"
+                        />
+                      </label>
+                    </div>
+
+                    <div class="flex items-center gap-1 flex-wrap">
+                      ${projectTags
+                        .map(
+                          (tg) => `
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold ${getTagPillClasses(tg)}">
+                              ${escapeHtml(tg)}
+                              ${
+                                tg.toLowerCase() !== 'kanban'
+                                  ? `<button type="button" data-proj-action="remove-tag" data-id="${project.id}" data-tag="${escapeHtml(tg)}" class="hover:opacity-60 font-bold cursor-pointer">×</button>`
+                                  : ''
+                              }
+                            </span>
+                          `
+                        )
+                        .join('')}
+                      <button
+                        type="button"
+                        data-proj-action="add-tag"
+                        data-id="${project.id}"
+                        class="px-2 py-0.5 rounded-full border border-dashed border-gray-300 text-[10px] font-semibold text-gray-500 hover:text-gray-900 cursor-pointer"
+                      >
+                        + Tag
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Inline Project Note -->
+                  <input
+                    type="text"
+                    data-proj-action="inline-note"
+                    data-id="${project.id}"
+                    value="${escapeHtml(project.notes || '')}"
+                    maxlength="500"
+                    placeholder="📝 Add a project goal, link, or short note..."
+                    class="w-full px-3 py-1.5 rounded-lg border border-gray-200 bg-gray-50 text-xs text-gray-700 placeholder-gray-400 focus:outline-none focus:border-emerald-500"
+                  />
+
                   ${
-                    displayItems.length === 0
-                      ? `<div class="text-center py-6 text-[11px] text-gray-400 border border-dashed border-gray-200 rounded-lg">Drop task here</div>`
-                      : displayItems
-                          .map((sub) => {
-                            const prio = getPriorityStyle(sub.priority || 'med');
-                            const prevCol = col.key === 'done' ? 'doing' : col.key === 'doing' ? 'todo' : null;
-                            const nextCol = col.key === 'todo' ? 'doing' : col.key === 'doing' ? 'done' : null;
-
-                            return `
-                              <div
-                                draggable="true"
-                                data-drag-kind="kanban-item"
-                                data-task-id="${project.id}"
-                                data-sub-id="${sub.id}"
-                                class="kanban-card bg-white border border-gray-200 rounded-lg p-3 shadow-xs hover:border-gray-300 transition-all cursor-grab active:cursor-grabbing space-y-2"
-                              >
-                                <div class="flex items-start justify-between gap-2">
-                                  <span class="text-xs font-semibold text-gray-900 leading-snug ${col.key === 'done' ? 'line-through text-gray-400' : ''}">
-                                    ${escapeHtml(sub.text)}
-                                  </span>
-                                  <div class="flex items-center gap-0.5 shrink-0">
-                                    <button
-                                      type="button"
-                                      data-action="kanban-edit-item"
-                                      data-id="${project.id}"
-                                      data-sub-id="${sub.id}"
-                                      class="text-[11px] text-gray-400 hover:text-gray-700 px-1 cursor-pointer"
-                                      title="Rename task"
-                                    >
-                                      ✎
-                                    </button>
-                                    <button
-                                      type="button"
-                                      data-action="delete-subtask"
-                                      data-id="${project.id}"
-                                      data-sub-id="${sub.id}"
-                                      class="text-[11px] text-gray-400 hover:text-red-600 px-1 cursor-pointer"
-                                      title="Delete task"
-                                    >
-                                      ✕
-                                    </button>
-                                  </div>
-                                </div>
-
-                                <!-- Clickable Metrics: Priority + Tag -->
-                                <div class="flex items-center gap-1.5 flex-wrap">
-                                  <button
-                                    type="button"
-                                    data-action="kanban-cycle-priority"
-                                    data-id="${project.id}"
-                                    data-sub-id="${sub.id}"
-                                    class="px-1.5 py-0.5 rounded-full border text-[10px] font-semibold cursor-pointer ${prio.cls}"
-                                    title="Click to switch priority (Low / Med / High)"
-                                  >
-                                    ${prio.label}
-                                  </button>
-                                  ${
-                                    (sub.tag || '').trim()
-                                      ? `<button type="button" data-action="kanban-edit-tag" data-id="${project.id}" data-sub-id="${sub.id}" class="px-1.5 py-0.5 rounded-full border text-[10px] font-semibold cursor-pointer ${getTagPillClasses(sub.tag.trim())}" title="Click to change tag">${escapeHtml(sub.tag.trim())}</button>`
-                                      : `<button type="button" data-action="kanban-edit-tag" data-id="${project.id}" data-sub-id="${sub.id}" class="px-1.5 py-0.5 rounded-full border border-dashed border-gray-300 text-[10px] font-medium text-gray-400 hover:text-gray-700 cursor-pointer">+ tag</button>`
-                                  }
-                                </div>
-
-                                <!-- Short Note (click to add/edit on the go) -->
-                                ${
-                                  (sub.note || '').trim()
-                                    ? `<button type="button" data-action="kanban-edit-note" data-id="${project.id}" data-sub-id="${sub.id}" class="w-full text-left text-[11px] text-gray-500 hover:text-gray-800 line-clamp-2 cursor-pointer">📝 ${escapeHtml(sub.note.trim())}</button>`
-                                    : `<button type="button" data-action="kanban-edit-note" data-id="${project.id}" data-sub-id="${sub.id}" class="text-[10px] text-gray-400 hover:text-gray-700 cursor-pointer">+ add note</button>`
-                                }
-
-                                <!-- Column Move Controls (mobile & quick-click) -->
-                                <div class="flex items-center justify-end gap-1 pt-1.5 border-t border-gray-100 text-[11px]">
-                                  ${
-                                    prevCol
-                                      ? `<button type="button" data-action="kanban-move-item" data-id="${project.id}" data-sub-id="${sub.id}" data-target-col="${prevCol}" class="px-1.5 py-0.5 rounded border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-600 cursor-pointer" title="Move left">←</button>`
-                                      : ''
-                                  }
-                                  ${
-                                    nextCol
-                                      ? `<button type="button" data-action="kanban-move-item" data-id="${project.id}" data-sub-id="${sub.id}" data-target-col="${nextCol}" class="px-1.5 py-0.5 rounded border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-600 cursor-pointer" title="Move right">→</button>`
-                                      : ''
-                                  }
-                                </div>
-                              </div>
-                            `;
-                          })
-                          .join('')
-                  }
-                  ${
-                    hiddenDoneCount > 0
-                      ? `<button type="button" data-action="kanban-toggle-done-all" class="w-full py-1.5 text-[11px] font-semibold text-gray-400 hover:text-gray-700 rounded-lg border border-dashed border-gray-200 cursor-pointer">+ ${hiddenDoneCount} more in Done</button>`
+                    cardTags.length > 0
+                      ? `
+                    <div class="flex items-center gap-1 flex-wrap pt-0.5">
+                      <span class="text-[10px] font-bold uppercase tracking-wider text-gray-400 mr-1">Filter:</span>
+                      <button type="button" data-proj-tag-filter="" data-id="${project.id}" class="px-2 py-0.5 rounded-full text-[10px] font-semibold border cursor-pointer ${
+                        !activeCardTag ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+                      }">All</button>
+                      ${cardTags
+                        .map(
+                          (tag) =>
+                            `<button type="button" data-proj-tag-filter="${escapeHtml(tag)}" data-id="${project.id}" class="px-2 py-0.5 rounded-full text-[10px] font-semibold border cursor-pointer ${
+                              activeCardTag === tag
+                                ? 'bg-gray-900 text-white border-gray-900'
+                                : `${getTagPillClasses(tag)} hover:opacity-85`
+                            }">${escapeHtml(tag)}</button>`
+                        )
+                        .join('')}
+                    </div>
+                  `
                       : ''
                   }
                 </div>
 
-                <!-- Inline Add Task Form per Column -->
-                <form class="mt-2.5 pt-2 border-t border-gray-200/70 flex items-center gap-1" data-action="kanban-add-col-item" data-id="${project.id}" data-col="${col.key}">
-                  <input
-                    type="text"
-                    name="cardText"
-                    maxlength="160"
-                    placeholder="+ Add to ${col.title}..."
-                    class="flex-1 min-w-0 px-2 py-1 rounded-md border border-gray-200 bg-white text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-emerald-500"
-                  />
-                  <button
-                    type="submit"
-                    class="px-2 py-1 rounded-md bg-gray-900 text-white text-[11px] font-semibold hover:bg-gray-800 cursor-pointer shrink-0"
-                  >
-                    +
-                  </button>
-                </form>
-              </div>
+                <!-- 3-Column Kanban Grid for this Project -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-5">
+                  ${cols
+                    .map((col) => {
+                      const displayItems =
+                        col.key === 'done' && !showAllDone
+                          ? col.items.slice(0, 3)
+                          : col.items;
+                      const hiddenDoneCount =
+                        col.key === 'done' ? Math.max(0, col.items.length - displayItems.length) : 0;
+
+                      return `
+                        <div
+                          data-kanban-col="${col.key}"
+                          data-project-id="${project.id}"
+                          class="kanban-col flex flex-col bg-gray-50 border border-gray-200 rounded-xl p-3 min-h-[220px] transition-colors"
+                        >
+                          <div class="flex items-center justify-between mb-2.5 pb-2 border-b border-gray-200/70">
+                            <div class="flex items-center gap-2">
+                              <span class="w-2 h-2 rounded-full ${col.dot}"></span>
+                              <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700">${col.title}</h3>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                              ${
+                                col.key === 'done' && col.items.length > 3
+                                  ? `<button type="button" data-action="kanban-toggle-done-all" data-id="${project.id}" class="text-[10px] font-semibold text-gray-400 hover:text-gray-700 cursor-pointer">${
+                                      showAllDone ? 'Top 3' : 'All'
+                                    }</button>`
+                                  : ''
+                              }
+                              <span class="text-[11px] font-semibold text-gray-500 bg-white border border-gray-200 px-2 py-0.5 rounded-full tabular-nums">
+                                ${col.items.length}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div class="space-y-2 flex-1">
+                            ${
+                              displayItems.length === 0
+                                ? `<div class="text-center py-6 text-[11px] text-gray-400 border border-dashed border-gray-200 rounded-lg">Drop task here</div>`
+                                : displayItems
+                                    .map((sub) => {
+                                      const prio = getPriorityStyle(sub.priority || 'med');
+                                      const prevCol = col.key === 'done' ? 'doing' : col.key === 'doing' ? 'todo' : null;
+                                      const nextCol = col.key === 'todo' ? 'doing' : col.key === 'doing' ? 'done' : null;
+
+                                      return `
+                                        <div
+                                          draggable="true"
+                                          data-drag-kind="kanban-item"
+                                          data-task-id="${project.id}"
+                                          data-sub-id="${sub.id}"
+                                          class="kanban-card bg-white border border-gray-200 rounded-lg p-3 shadow-xs hover:border-gray-300 transition-all cursor-grab active:cursor-grabbing space-y-2"
+                                        >
+                                          <div class="flex items-start justify-between gap-2">
+                                            <span class="text-xs font-semibold text-gray-900 leading-snug ${col.key === 'done' ? 'line-through text-gray-400' : ''}">
+                                              ${escapeHtml(sub.text)}
+                                            </span>
+                                            <div class="flex items-center gap-0.5 shrink-0">
+                                              <button type="button" data-action="kanban-edit-item" data-id="${project.id}" data-sub-id="${sub.id}" class="text-[11px] text-gray-400 hover:text-gray-700 px-1 cursor-pointer" title="Rename task">✎</button>
+                                              <button type="button" data-action="delete-subtask" data-id="${project.id}" data-sub-id="${sub.id}" class="text-[11px] text-gray-400 hover:text-red-600 px-1 cursor-pointer" title="Delete task">✕</button>
+                                            </div>
+                                          </div>
+
+                                          <div class="flex items-center gap-1.5 flex-wrap">
+                                            <button
+                                              type="button"
+                                              data-action="kanban-cycle-priority"
+                                              data-id="${project.id}"
+                                              data-sub-id="${sub.id}"
+                                              class="px-1.5 py-0.5 rounded-full border text-[10px] font-semibold cursor-pointer ${prio.cls}"
+                                              title="Click to cycle priority"
+                                            >
+                                              ${prio.label}
+                                            </button>
+                                            ${
+                                              (sub.tag || '').trim()
+                                                ? `<button type="button" data-action="kanban-edit-tag" data-id="${project.id}" data-sub-id="${sub.id}" class="px-1.5 py-0.5 rounded-full border text-[10px] font-semibold cursor-pointer ${getTagPillClasses(sub.tag.trim())}" title="Click to change tag">${escapeHtml(sub.tag.trim())}</button>`
+                                                : `<button type="button" data-action="kanban-edit-tag" data-id="${project.id}" data-sub-id="${sub.id}" class="px-1.5 py-0.5 rounded-full border border-dashed border-gray-300 text-[10px] font-medium text-gray-400 hover:text-gray-700 cursor-pointer">+ tag</button>`
+                                            }
+                                          </div>
+
+                                          ${
+                                            (sub.note || '').trim()
+                                              ? `<button type="button" data-action="kanban-edit-note" data-id="${project.id}" data-sub-id="${sub.id}" class="w-full text-left text-[11px] text-gray-500 hover:text-gray-800 line-clamp-2 cursor-pointer">📝 ${escapeHtml(sub.note.trim())}</button>`
+                                              : `<button type="button" data-action="kanban-edit-note" data-id="${project.id}" data-sub-id="${sub.id}" class="text-[10px] text-gray-400 hover:text-gray-700 cursor-pointer">+ add note</button>`
+                                          }
+
+                                          <div class="flex items-center justify-end gap-1 pt-1.5 border-t border-gray-100 text-[11px]">
+                                            ${
+                                              prevCol
+                                                ? `<button type="button" data-action="kanban-move-item" data-id="${project.id}" data-sub-id="${sub.id}" data-target-col="${prevCol}" class="px-1.5 py-0.5 rounded border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-600 cursor-pointer" title="Move left">←</button>`
+                                                : ''
+                                            }
+                                            ${
+                                              nextCol
+                                                ? `<button type="button" data-action="kanban-move-item" data-id="${project.id}" data-sub-id="${sub.id}" data-target-col="${nextCol}" class="px-1.5 py-0.5 rounded border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-600 cursor-pointer" title="Move right">→</button>`
+                                                : ''
+                                            }
+                                          </div>
+                                        </div>
+                                      `;
+                                    })
+                                    .join('')
+                            }
+                            ${
+                              hiddenDoneCount > 0
+                                ? `<button type="button" data-action="kanban-toggle-done-all" data-id="${project.id}" class="w-full py-1.5 text-[11px] font-semibold text-gray-400 hover:text-gray-700 rounded-lg border border-dashed border-gray-200 cursor-pointer">+ ${hiddenDoneCount} more in Done</button>`
+                                : ''
+                            }
+                          </div>
+
+                          <form class="mt-2.5 pt-2 border-t border-gray-200/70 flex items-center gap-1" data-action="kanban-add-col-item" data-id="${project.id}" data-col="${col.key}">
+                            <input
+                              type="text"
+                              name="cardText"
+                              maxlength="160"
+                              placeholder="+ Add to ${col.title}..."
+                              class="flex-1 min-w-0 px-2 py-1 rounded-md border border-gray-200 bg-white text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-emerald-500"
+                            />
+                            <button type="submit" class="px-2 py-1 rounded-md bg-gray-900 text-white text-[11px] font-semibold hover:bg-gray-800 cursor-pointer shrink-0">+</button>
+                          </form>
+                        </div>
+                      `;
+                    })
+                    .join('')}
+                </div>
+              </article>
             `;
           })
           .join('');
@@ -3068,16 +3068,12 @@
         setActivePage(window.location.hash === '#kanban' ? 'kanban' : 'progress');
       });
 
-      // Kanban Sub-Page Listeners (Project Tabs, New Project, Inline Project Metrics, Card Actions)
+      // Kanban Sub-Page Listeners (Sticky Jump Tabs, New Project, Stacked Boards Actions)
       if (kanbanProjectTabs) {
         kanbanProjectTabs.addEventListener('click', (e) => {
           const btn = e.target.closest('[data-select-project]');
           if (!btn) return;
-          activeKanbanProjectId = btn.getAttribute('data-select-project');
-          kanbanSelectedTag = null;
-          kanbanPriorityFilter = null;
-          showAllKanbanDone = false;
-          renderKanban(true);
+          scrollToKanbanProject(btn.getAttribute('data-select-project'));
         });
       }
       if (newKanbanProjectBtn) {
@@ -3089,70 +3085,6 @@
           endTimeInput.value = toDatetimeLocalValue(nowMs + 30 * 24 * 60 * 60 * 1000);
         });
       }
-      if (kanbanProjectHeader) {
-        kanbanProjectHeader.addEventListener('click', (e) => {
-          const el = e.target.closest('[data-proj-action]');
-          if (!el) return;
-          const act = el.getAttribute('data-proj-action');
-          const id = el.getAttribute('data-id');
-          const task = tasks.find((t) => t.id === id);
-          if (!task) return;
-
-          if (act === 'edit-modal') {
-            openModal(task);
-          } else if (act === 'set-mode') {
-            const mode = el.getAttribute('data-mode');
-            if (mode === 'time' || mode === 'manual') updateTaskRecord(id, { progress_mode: mode });
-          } else if (act === 'remove-tag') {
-            const tagToRemove = el.getAttribute('data-tag');
-            updateTaskRecord(id, { tags: getTags(task).filter((t) => t !== tagToRemove) });
-          } else if (act === 'add-tag') {
-            const newTag = window.prompt('Add tag to project:');
-            if (newTag && newTag.trim()) {
-              const merged = Array.from(new Set([...getTags(task), newTag.trim()]));
-              updateTaskRecord(id, { tags: merged });
-            }
-          }
-        });
-        kanbanProjectHeader.addEventListener('change', (e) => {
-          const el = e.target.closest('[data-proj-action]');
-          if (!el) return;
-          const act = el.getAttribute('data-proj-action');
-          const id = el.getAttribute('data-id');
-          if (act === 'manual-slider') {
-            updateTaskRecord(id, { manual_percent: Number(el.value) });
-          } else if (act === 'change-deadline' && el.value) {
-            const nextEnd = new Date(`${el.value}T23:59:59`).toISOString();
-            updateTaskRecord(id, { end_time: nextEnd });
-          }
-        });
-        kanbanProjectHeader.addEventListener('input', (e) => {
-          const slider = e.target.closest('input[data-proj-action="manual-slider"]');
-          if (!slider) return;
-          const barEl = kanbanProjectHeader.querySelector('[data-project-bar]');
-          if (barEl) barEl.style.width = `${Number(slider.value)}%`;
-        });
-        kanbanProjectHeader.addEventListener(
-          'blur',
-          (e) => {
-            const noteEl = e.target.closest('input[data-proj-action="inline-note"]');
-            if (!noteEl) return;
-            const id = noteEl.getAttribute('data-id');
-            const task = tasks.find((t) => t.id === id);
-            if (!task) return;
-            const nextNote = noteEl.value.trim();
-            if (nextNote !== (task.notes || '').trim()) updateTaskRecord(id, { notes: nextNote });
-          },
-          true
-        );
-        kanbanProjectHeader.addEventListener('keydown', (e) => {
-          const noteEl = e.target.closest('input[data-proj-action="inline-note"]');
-          if (noteEl && e.key === 'Enter') {
-            e.preventDefault();
-            noteEl.blur();
-          }
-        });
-      }
       if (kanbanPriorityFilters) {
         kanbanPriorityFilters.addEventListener('click', (e) => {
           const btn = e.target.closest('[data-kanban-priority]');
@@ -3162,17 +3094,46 @@
           renderKanban(true);
         });
       }
-      if (kanbanTagFilters) {
-        kanbanTagFilters.addEventListener('click', (e) => {
-          const btn = e.target.closest('[data-kanban-tag]');
-          if (!btn) return;
-          const tag = btn.getAttribute('data-kanban-tag');
-          kanbanSelectedTag = tag || null;
-          renderKanban(true);
-        });
-      }
-      if (kanbanGrid) {
-        kanbanGrid.addEventListener('click', (e) => {
+      if (kanbanBoardsStack) {
+        kanbanBoardsStack.addEventListener('click', (e) => {
+          // 1. Per-project card tag filter
+          const tagFilterBtn = e.target.closest('[data-proj-tag-filter]');
+          if (tagFilterBtn) {
+            const projId = tagFilterBtn.getAttribute('data-id');
+            const tag = tagFilterBtn.getAttribute('data-proj-tag-filter');
+            if (tag) kanbanTagFilterByProject.set(projId, tag);
+            else kanbanTagFilterByProject.delete(projId);
+            renderKanban(true);
+            return;
+          }
+
+          // 2. Project header inline metric actions
+          const projEl = e.target.closest('[data-proj-action]');
+          if (projEl) {
+            const act = projEl.getAttribute('data-proj-action');
+            const id = projEl.getAttribute('data-id');
+            const task = tasks.find((t) => t.id === id);
+            if (!task) return;
+
+            if (act === 'edit-modal') {
+              openModal(task);
+            } else if (act === 'set-mode') {
+              const mode = projEl.getAttribute('data-mode');
+              if (mode === 'time' || mode === 'manual') updateTaskRecord(id, { progress_mode: mode });
+            } else if (act === 'remove-tag') {
+              const tagToRemove = projEl.getAttribute('data-tag');
+              updateTaskRecord(id, { tags: getTags(task).filter((t) => t !== tagToRemove) });
+            } else if (act === 'add-tag') {
+              const newTag = window.prompt('Add tag to project:');
+              if (newTag && newTag.trim()) {
+                const merged = Array.from(new Set([...getTags(task), newTag.trim()]));
+                updateTaskRecord(id, { tags: merged });
+              }
+            }
+            return;
+          }
+
+          // 3. Kanban card actions
           const target = e.target.closest('[data-action]');
           if (!target) return;
           const action = target.getAttribute('data-action');
@@ -3216,11 +3177,56 @@
               if (nextText && nextText.trim()) updateSubtaskField(id, subId, { text: nextText.trim() });
             }
           } else if (action === 'kanban-toggle-done-all') {
-            showAllKanbanDone = !showAllKanbanDone;
+            if (kanbanDoneExpandedProjects.has(id)) kanbanDoneExpandedProjects.delete(id);
+            else kanbanDoneExpandedProjects.add(id);
             renderKanban(true);
           }
         });
-        kanbanGrid.addEventListener('submit', (e) => {
+
+        kanbanBoardsStack.addEventListener('change', (e) => {
+          const el = e.target.closest('[data-proj-action]');
+          if (!el) return;
+          const act = el.getAttribute('data-proj-action');
+          const id = el.getAttribute('data-id');
+          if (act === 'manual-slider') {
+            updateTaskRecord(id, { manual_percent: Number(el.value) });
+          } else if (act === 'change-deadline' && el.value) {
+            const nextEnd = new Date(`${el.value}T23:59:59`).toISOString();
+            updateTaskRecord(id, { end_time: nextEnd });
+          }
+        });
+
+        kanbanBoardsStack.addEventListener('input', (e) => {
+          const slider = e.target.closest('input[data-proj-action="manual-slider"]');
+          if (!slider) return;
+          const id = slider.getAttribute('data-id');
+          const barEl = kanbanBoardsStack.querySelector(`[data-project-bar="${id}"]`);
+          if (barEl) barEl.style.width = `${Number(slider.value)}%`;
+        });
+
+        kanbanBoardsStack.addEventListener(
+          'blur',
+          (e) => {
+            const noteEl = e.target.closest('input[data-proj-action="inline-note"]');
+            if (!noteEl) return;
+            const id = noteEl.getAttribute('data-id');
+            const task = tasks.find((t) => t.id === id);
+            if (!task) return;
+            const nextNote = noteEl.value.trim();
+            if (nextNote !== (task.notes || '').trim()) updateTaskRecord(id, { notes: nextNote });
+          },
+          true
+        );
+
+        kanbanBoardsStack.addEventListener('keydown', (e) => {
+          const noteEl = e.target.closest('input[data-proj-action="inline-note"]');
+          if (noteEl && e.key === 'Enter') {
+            e.preventDefault();
+            noteEl.blur();
+          }
+        });
+
+        kanbanBoardsStack.addEventListener('submit', (e) => {
           const form = e.target.closest('form[data-action="kanban-add-col-item"]');
           if (!form) return;
           e.preventDefault();
@@ -3282,7 +3288,7 @@
 
         if (dragState.kind === 'kanban-item') {
           const colEl = e.target.closest('[data-kanban-col]');
-          if (colEl) {
+          if (colEl && colEl.getAttribute('data-project-id') === dragState.taskId) {
             e.preventDefault();
             document.querySelectorAll('.kanban-drop-active').forEach((el) => el.classList.remove('kanban-drop-active'));
             colEl.classList.add('kanban-drop-active');
@@ -3300,7 +3306,7 @@
           }
         } else if (dragState.kind === 'kanban-item') {
           const colEl = e.target.closest('[data-kanban-col]');
-          if (colEl) {
+          if (colEl && colEl.getAttribute('data-project-id') === dragState.taskId) {
             e.preventDefault();
             const targetCol = colEl.getAttribute('data-kanban-col');
             if (targetCol) {
