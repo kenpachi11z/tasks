@@ -847,6 +847,8 @@
       let tasks = [];
       let alertsEnabled = true;
       let completedCollapsed = false;
+      let showAllCompleted = false;
+      let showAllKanbanDone = false;
       let selectedEmoji = EMOJIS[0];
       let lastStructureSignature = '';
       let lastKanbanSignature = '';
@@ -1930,7 +1932,7 @@
           'O:' + groups.overdue.map((t) => `${t.id}:${getSubtasks(t).length}:${getSubtasks(t).filter((s) => s.done).length}:${(t.notes || '').length}:${getTags(t).join(';')}`).join(','),
           'P:' + groups.inProgress.map((t) => `${t.id}:${t.progress_mode}:${getSubtasks(t).length}:${getSubtasks(t).filter((s) => s.done).length}:${(t.notes || '').length}:${getTags(t).join(';')}`).join(','),
           'U:' + groups.upcoming.map((t) => `${t.id}:${getSubtasks(t).length}:${getSubtasks(t).filter((s) => s.done).length}:${(t.notes || '').length}:${getTags(t).join(';')}`).join(','),
-          'C:' + (completedCollapsed ? '1' : '0') + ':' + groups.completed.map((t) => `${t.id}:${getSubtasks(t).length}`).join(','),
+          'C:' + (completedCollapsed ? '1' : '0') + ':' + (showAllCompleted ? 'A' : '3') + ':' + groups.completed.map((t) => `${t.id}:${getSubtasks(t).length}`).join(','),
         ].join('|');
 
         if (!forceFull && sig === lastStructureSignature) {
@@ -2006,6 +2008,8 @@
         }
 
         if (groups.completed.length > 0) {
+          const visibleCompleted = showAllCompleted ? groups.completed : groups.completed.slice(0, 3);
+          const hiddenCompletedCount = Math.max(0, groups.completed.length - visibleCompleted.length);
           sectionsHtml.push(`
             <section class="bg-white border border-gray-200 rounded-xl px-5 py-4 sm:px-6 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
               <div class="flex items-center justify-between ${completedCollapsed ? '' : 'mb-3 pb-2.5 border-b border-gray-100'}">
@@ -2018,14 +2022,26 @@
                   <h2 class="text-xs font-bold uppercase tracking-wider text-gray-500">Completed</h2>
                   <span class="text-xs font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">${groups.completed.length}</span>
                 </button>
+                ${
+                  !completedCollapsed && groups.completed.length > 3
+                    ? `<button type="button" data-action="toggle-completed-all" class="text-[11px] font-semibold text-gray-500 hover:text-gray-900 cursor-pointer">${
+                        showAllCompleted ? 'Show top 3' : `Show all (${groups.completed.length})`
+                      }</button>`
+                    : ''
+                }
               </div>
               ${
                 completedCollapsed
                   ? ''
                   : `
                 <div class="divide-y divide-gray-100">
-                  ${groups.completed.map((t) => buildTaskRowHtml(t, stateMap.get(t.id))).join('')}
+                  ${visibleCompleted.map((t) => buildTaskRowHtml(t, stateMap.get(t.id))).join('')}
                 </div>
+                ${
+                  hiddenCompletedCount > 0
+                    ? `<div class="mt-2 pt-2 border-t border-gray-100 text-center"><button type="button" data-action="toggle-completed-all" class="text-[11px] font-semibold text-gray-400 hover:text-gray-700 cursor-pointer">+ ${hiddenCompletedCount} more completed</button></div>`
+                    : ''
+                }
               `
               }
             </section>
@@ -2073,16 +2089,25 @@
         });
 
         cols.forEach((col) => {
-          col.items.sort(
-            (a, b) =>
-              new Date(a.start_time) - new Date(b.start_time) ||
-              String(a.title || '').localeCompare(String(b.title || ''))
-          );
+          if (col.key === 'done') {
+            col.items.sort(
+              (a, b) =>
+                new Date(b.end_time) - new Date(a.end_time) ||
+                String(a.title || '').localeCompare(String(b.title || ''))
+            );
+          } else {
+            col.items.sort(
+              (a, b) =>
+                new Date(a.start_time) - new Date(b.start_time) ||
+                String(a.title || '').localeCompare(String(b.title || ''))
+            );
+          }
         });
 
         const kanbanSig = [
           'F:' + (selectedDateKey || 'ALL'),
           'H:' + (kanbanHideHolidays ? '1' : '0'),
+          'D:' + (showAllKanbanDone ? 'A' : '3'),
           'T:' + (kanbanSelectedTag || ''),
           'TAGS:' + allTags.join(';'),
           ...cols.map(
@@ -2143,7 +2168,15 @@
 
         kanbanGrid.innerHTML = cols
           .map(
-            (col) => `
+            (col) => {
+              const displayItems =
+                col.key === 'done' && !showAllKanbanDone
+                  ? col.items.slice(0, 3)
+                  : col.items;
+              const hiddenDoneCount =
+                col.key === 'done' ? Math.max(0, col.items.length - displayItems.length) : 0;
+
+              return `
               <div
                 data-kanban-col="${col.key}"
                 class="kanban-col flex flex-col bg-gray-50 border border-gray-200 rounded-xl p-3 min-h-[180px] transition-colors"
@@ -2153,16 +2186,25 @@
                     <span class="w-2 h-2 rounded-full ${col.dot}"></span>
                     <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700">${col.title}</h3>
                   </div>
-                  <span class="text-[11px] font-semibold text-gray-500 bg-white border border-gray-200 px-2 py-0.5 rounded-full tabular-nums">
-                    ${col.items.length}
-                  </span>
+                  <div class="flex items-center gap-1.5">
+                    ${
+                      col.key === 'done' && col.items.length > 3
+                        ? `<button type="button" data-action="kanban-toggle-done-all" class="text-[10px] font-semibold text-gray-400 hover:text-gray-700 cursor-pointer">${
+                            showAllKanbanDone ? 'Top 3' : 'All'
+                          }</button>`
+                        : ''
+                    }
+                    <span class="text-[11px] font-semibold text-gray-500 bg-white border border-gray-200 px-2 py-0.5 rounded-full tabular-nums">
+                      ${col.items.length}
+                    </span>
+                  </div>
                 </div>
 
                 <div class="space-y-2.5 flex-1">
                   ${
-                    col.items.length === 0
+                    displayItems.length === 0
                       ? `<div class="text-center py-6 text-[11px] text-gray-400 border border-dashed border-gray-200 rounded-lg">Drop card here</div>`
-                      : col.items
+                      : displayItems
                           .map((task) => {
                             const st = getTaskState(task, now);
                             const subs = getSubtasks(task);
@@ -2284,9 +2326,15 @@
                           })
                           .join('')
                   }
+                  ${
+                    hiddenDoneCount > 0
+                      ? `<button type="button" data-action="kanban-toggle-done-all" class="w-full py-1.5 text-[11px] font-semibold text-gray-400 hover:text-gray-700 rounded-lg border border-dashed border-gray-200 cursor-pointer">+ ${hiddenDoneCount} more in Done</button>`
+                      : ''
+                  }
                 </div>
               </div>
-            `
+            `;
+            }
           )
           .join('');
       }
@@ -2659,6 +2707,9 @@
         } else if (action === 'toggle-completed-section') {
           completedCollapsed = !completedCollapsed;
           renderBoard(true);
+        } else if (action === 'toggle-completed-all') {
+          showAllCompleted = !showAllCompleted;
+          renderBoard(true);
         }
       });
 
@@ -2735,6 +2786,9 @@
           } else if (action === 'kanban-move') {
             const targetCol = target.getAttribute('data-target-col');
             if (targetCol) moveTaskToKanbanColumn(id, targetCol);
+          } else if (action === 'kanban-toggle-done-all') {
+            showAllKanbanDone = !showAllKanbanDone;
+            renderKanban(true);
           }
         });
       }
