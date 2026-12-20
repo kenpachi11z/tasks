@@ -606,6 +606,35 @@
         </button>
       </div>
 
+      <!-- =================================================================== -->
+      <!-- KANBAN BOARD (On top, above Progress Bars)                          -->
+      <!-- =================================================================== -->
+      <section
+        id="kanbanSection"
+        class="bg-white border border-gray-200 rounded-xl px-5 py-4 sm:px-6 shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+      >
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3 pb-3 border-b border-gray-100">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-base">🗂️</span>
+              <h2 class="text-sm font-bold text-gray-900">Kanban Board</h2>
+              <span class="text-[11px] text-gray-400 font-medium hidden sm:inline">Auto-updates live · drag freely without changing times</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <div id="kanbanTagFilters" class="flex items-center gap-1 flex-wrap"></div>
+            <label class="inline-flex items-center gap-1.5 text-[11px] font-medium text-gray-500 cursor-pointer select-none px-2 py-1 rounded-md border border-gray-200 bg-gray-50">
+              <input id="kanbanHideHolidays" type="checkbox" checked class="accent-emerald-600 cursor-pointer" />
+              <span>Hide Holidays</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="kanbanGrid" class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          <!-- Populated by JS -->
+        </div>
+      </section>
+
       <!-- Dynamic Task Sections Container -->
       <div id="boardContainer" class="space-y-4">
         <!-- Rendered by JS -->
@@ -621,35 +650,6 @@
         <p id="emptyStateSubtitle" class="text-sm text-gray-500 mt-1 max-w-sm mx-auto">
           Hit <strong>⚡ Start Now</strong> for an instant live timer, pick a <strong>🍅 Pomodoro</strong>, or <strong>+ Schedule</strong> a future task.
         </p>
-      </section>
-
-      <!-- =================================================================== -->
-      <!-- KANBAN BOARD (Stacked below Progress Bars in the same view)         -->
-      <!-- =================================================================== -->
-      <section
-        id="kanbanSection"
-        class="bg-white border border-gray-200 rounded-xl px-5 py-4 sm:px-6 shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
-      >
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3 pb-3 border-b border-gray-100">
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="text-base">🗂️</span>
-              <h2 class="text-sm font-bold text-gray-900">Kanban Board</h2>
-              <span class="text-[11px] text-gray-400 font-medium hidden sm:inline">Drag cards &amp; sub-tasks · times stay unchanged</span>
-            </div>
-          </div>
-          <div class="flex items-center gap-2 flex-wrap">
-            <div id="kanbanTagFilters" class="flex items-center gap-1 flex-wrap"></div>
-            <label class="inline-flex items-center gap-1.5 text-[11px] font-medium text-gray-500 cursor-pointer select-none px-2 py-1 rounded-md border border-gray-200 bg-gray-50">
-              <input id="kanbanHideHolidays" type="checkbox" checked class="accent-emerald-600 cursor-pointer" />
-              <span>Hide Holidays</span>
-            </label>
-          </div>
-        </div>
-
-        <div id="kanbanGrid" class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-          <!-- Populated by JS -->
-        </div>
       </section>
 
     </main>
@@ -849,6 +849,7 @@
       let completedCollapsed = false;
       let selectedEmoji = EMOJIS[0];
       let lastStructureSignature = '';
+      let lastKanbanSignature = '';
       const expandedTaskIds = new Set();
       let kanbanSelectedTag = null;
       let kanbanHideHolidays = true;
@@ -2034,7 +2035,7 @@
         boardContainer.innerHTML = sectionsHtml.join('');
       }
 
-      function renderKanban() {
+      function renderKanban(forceFull = true) {
         if (!kanbanGrid) return;
         const now = Date.now();
 
@@ -2047,35 +2048,12 @@
           pool = pool.filter((t) => !isHolidayTask(t));
         }
 
-        // Build Tag Filter Chips
-        if (kanbanTagFilters) {
-          const allTags = Array.from(
-            new Set(pool.flatMap((t) => getTags(t)))
-          ).sort((a, b) => a.localeCompare(b));
+        const allTags = Array.from(
+          new Set(pool.flatMap((t) => getTags(t)))
+        ).sort((a, b) => a.localeCompare(b));
 
-          if (kanbanSelectedTag && !allTags.includes(kanbanSelectedTag)) {
-            kanbanSelectedTag = null;
-          }
-
-          if (allTags.length > 0) {
-            kanbanTagFilters.innerHTML = [
-              `<button type="button" data-kanban-tag="" class="px-2 py-0.5 rounded-full text-[11px] font-semibold border cursor-pointer ${
-                !kanbanSelectedTag
-                  ? 'bg-gray-900 text-white border-gray-900'
-                  : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
-              }">All</button>`,
-              ...allTags.map(
-                (tag) =>
-                  `<button type="button" data-kanban-tag="${escapeHtml(tag)}" class="px-2 py-0.5 rounded-full text-[11px] font-semibold border cursor-pointer ${
-                    kanbanSelectedTag === tag
-                      ? 'bg-gray-900 text-white border-gray-900'
-                      : `${getTagPillClasses(tag)} hover:opacity-85`
-                  }">${escapeHtml(tag)}</button>`
-              ),
-            ].join('');
-          } else {
-            kanbanTagFilters.innerHTML = '';
-          }
+        if (kanbanSelectedTag && !allTags.includes(kanbanSelectedTag)) {
+          kanbanSelectedTag = null;
         }
 
         if (kanbanSelectedTag) {
@@ -2101,6 +2079,67 @@
               String(a.title || '').localeCompare(String(b.title || ''))
           );
         });
+
+        const kanbanSig = [
+          'F:' + (selectedDateKey || 'ALL'),
+          'H:' + (kanbanHideHolidays ? '1' : '0'),
+          'T:' + (kanbanSelectedTag || ''),
+          'TAGS:' + allTags.join(';'),
+          ...cols.map(
+            (c) =>
+              c.key +
+              ':' +
+              c.items
+                .map(
+                  (t) =>
+                    `${t.id}|${t.title}|${t.emoji}|${t.completed ? 1 : 0}|${(t.notes || '').length}|${getTags(t).join(',')}|${getSubtasks(t)
+                      .map((s) => `${s.id}:${s.done ? 1 : 0}`)
+                      .join(';')}`
+                )
+                .join(',')
+          ),
+        ].join('||');
+
+        // Fast 1-second live update: if no card changed columns/structure, update thin progress bars & labels in place
+        if (!forceFull && kanbanSig === lastKanbanSignature) {
+          pool.forEach((task) => {
+            const st = getTaskState(task, now);
+            const barEl = kanbanGrid.querySelector(`[data-kanban-bar-for="${task.id}"]`);
+            const labelEl = kanbanGrid.querySelector(`[data-kanban-label-for="${task.id}"]`);
+            if (barEl) {
+              barEl.style.width = `${st.percent.toFixed(2)}%`;
+              barEl.style.backgroundColor = st.barColor;
+            }
+            if (labelEl) {
+              labelEl.textContent = st.label;
+            }
+          });
+          return;
+        }
+        lastKanbanSignature = kanbanSig;
+
+        // Build Tag Filter Chips
+        if (kanbanTagFilters) {
+          if (allTags.length > 0) {
+            kanbanTagFilters.innerHTML = [
+              `<button type="button" data-kanban-tag="" class="px-2 py-0.5 rounded-full text-[11px] font-semibold border cursor-pointer ${
+                !kanbanSelectedTag
+                  ? 'bg-gray-900 text-white border-gray-900'
+                  : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+              }">All</button>`,
+              ...allTags.map(
+                (tag) =>
+                  `<button type="button" data-kanban-tag="${escapeHtml(tag)}" class="px-2 py-0.5 rounded-full text-[11px] font-semibold border cursor-pointer ${
+                    kanbanSelectedTag === tag
+                      ? 'bg-gray-900 text-white border-gray-900'
+                      : `${getTagPillClasses(tag)} hover:opacity-85`
+                  }">${escapeHtml(tag)}</button>`
+              ),
+            ].join('');
+          } else {
+            kanbanTagFilters.innerHTML = '';
+          }
+        }
 
         kanbanGrid.innerHTML = cols
           .map(
@@ -2179,10 +2218,31 @@
                                     : ''
                                 }
 
-                                <!-- Mini Progress Bar -->
-                                <div class="w-full h-1.5 bg-[#eeeeee] rounded-full overflow-hidden">
-                                  <div class="h-full rounded-full" style="width: ${st.percent.toFixed(1)}%; background-color: ${st.barColor};"></div>
-                                </div>
+                                <!-- Live Thin Progress Bar (prominent on In Progress cards) -->
+                                ${
+                                  col.key === 'doing' || subs.length > 0
+                                    ? `
+                                  <div class="space-y-1">
+                                    <div class="flex items-center justify-between text-[10px] font-semibold tabular-nums ${
+                                      st.phase === 'overdue'
+                                        ? 'text-red-600'
+                                        : col.key === 'doing'
+                                        ? 'text-emerald-700'
+                                        : 'text-gray-400'
+                                    }">
+                                      <span data-kanban-label-for="${task.id}">${escapeHtml(st.label)}</span>
+                                    </div>
+                                    <div class="w-full h-1.5 bg-[#eeeeee] rounded-full overflow-hidden">
+                                      <div
+                                        class="progress-fill h-full rounded-full"
+                                        data-kanban-bar-for="${task.id}"
+                                        style="width: ${st.percent.toFixed(2)}%; background-color: ${st.barColor};"
+                                      ></div>
+                                    </div>
+                                  </div>
+                                `
+                                    : ''
+                                }
 
                                 ${
                                   (task.notes || '').trim()
@@ -2913,7 +2973,10 @@
       }
 
       loadTasks(false);
-      setInterval(() => renderBoard(false), 1000);
+      setInterval(() => {
+        renderBoard(false);
+        renderKanban(false);
+      }, 1000);
     })();
   </script>
 </body>
