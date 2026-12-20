@@ -13,11 +13,19 @@ create table if not exists public.tasks (
   completed boolean not null default false,
   progress_mode text not null default 'time' check (progress_mode in ('time', 'manual')),
   manual_percent integer not null default 0 check (manual_percent >= 0 and manual_percent <= 100),
-  google_event_id text
+  google_event_id text,
+  subtasks jsonb not null default '[]'::jsonb,
+  notes text not null default '',
+  tags text[] not null default '{}',
+  kanban_status text check (kanban_status in ('todo', 'doing', 'done'))
 );
 
--- Ensure google_event_id exists on pre-existing tables
+-- Ensure newer columns exist on pre-existing tables
 alter table public.tasks add column if not exists google_event_id text;
+alter table public.tasks add column if not exists subtasks jsonb not null default '[]'::jsonb;
+alter table public.tasks add column if not exists notes text not null default '';
+alter table public.tasks add column if not exists tags text[] not null default '{}';
+alter table public.tasks add column if not exists kanban_status text;
 
 -- Grant schema and table privileges to API roles
 grant usage on schema public to anon, authenticated, service_role;
