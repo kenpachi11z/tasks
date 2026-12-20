@@ -146,6 +146,18 @@
     html.dark .bg-amber-50 {
       background-color: rgba(245, 158, 11, 0.14) !important;
     }
+    html.dark .bg-blue-50 {
+      background-color: rgba(59, 130, 246, 0.16) !important;
+    }
+    html.dark .bg-purple-50 {
+      background-color: rgba(168, 85, 247, 0.16) !important;
+    }
+    html.dark .bg-rose-50 {
+      background-color: rgba(244, 63, 94, 0.16) !important;
+    }
+    html.dark .bg-cyan-50 {
+      background-color: rgba(6, 182, 212, 0.16) !important;
+    }
     html.dark .border-gray-200,
     html.dark .border-gray-200\/70,
     html.dark .border-slate-200\/70 {
@@ -163,6 +175,18 @@
     }
     html.dark .border-red-200 {
       border-color: rgba(239, 68, 68, 0.32) !important;
+    }
+    html.dark .border-blue-200 {
+      border-color: rgba(59, 130, 246, 0.35) !important;
+    }
+    html.dark .border-purple-200 {
+      border-color: rgba(168, 85, 247, 0.35) !important;
+    }
+    html.dark .border-rose-200 {
+      border-color: rgba(244, 63, 94, 0.35) !important;
+    }
+    html.dark .border-cyan-200 {
+      border-color: rgba(6, 182, 212, 0.35) !important;
     }
     html.dark .divide-gray-100 > :not([hidden]) ~ :not([hidden]) {
       border-color: #1e293b !important;
@@ -199,6 +223,18 @@
     html.dark .text-amber-700,
     html.dark .text-amber-900 {
       color: #fbbf24 !important;
+    }
+    html.dark .text-blue-700 {
+      color: #60a5fa !important;
+    }
+    html.dark .text-purple-700 {
+      color: #c084fc !important;
+    }
+    html.dark .text-rose-700 {
+      color: #fb7185 !important;
+    }
+    html.dark .text-cyan-700 {
+      color: #22d3ee !important;
     }
     html.dark .bg-gray-900 {
       background-color: #f8fafc !important;
@@ -249,10 +285,10 @@
     }
   </style>
 </head>
-<body class="min-h-screen py-4 px-3 sm:py-8 sm:px-6">
+<body class="min-h-screen py-4 px-3 sm:py-6 sm:px-6 lg:px-8">
 
   <!-- Local Preview Mode Banner (shown only when SUPABASE_KEY is still placeholder) -->
-  <div id="localModeBanner" class="hidden max-w-[1120px] mx-auto mb-4">
+  <div id="localModeBanner" class="hidden w-full mb-4">
     <div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-2.5 text-xs sm:text-sm flex items-center justify-between gap-3 shadow-xs">
       <div class="flex items-center gap-2 min-w-0">
         <span class="shrink-0">⚡</span>
@@ -271,8 +307,8 @@
     </div>
   </div>
 
-  <!-- Main 2-Column Responsive Layout -->
-  <div class="max-w-[1120px] mx-auto flex flex-col lg:flex-row items-start gap-5">
+  <!-- Main 2-Column Responsive Layout (Full-width widescreen: Calendar left, Board/Kanban center+right) -->
+  <div class="w-full flex flex-col lg:flex-row items-start gap-5 lg:gap-6">
 
     <!-- =================================================================== -->
     <!-- LEFT SIDEBAR: INTERACTIVE CALENDAR VIEW (~300px on desktop)         -->
@@ -682,7 +718,7 @@
             <div id="kanbanTagFilters" class="flex items-center gap-1 flex-wrap"></div>
           </div>
 
-          <div id="kanbanGrid" class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          <div id="kanbanGrid" class="grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-5">
             <!-- Populated by JS -->
           </div>
         </section>
@@ -2244,7 +2280,7 @@
                 }"
               >
                 <span>${escapeHtml(p.emoji)}</span>
-                <span class="max-w-[160px] truncate">${escapeHtml(p.title)}</span>
+                <span class="max-w-[260px] truncate">${escapeHtml(p.title)}</span>
                 <span class="text-[10px] px-1.5 py-0.2 rounded-full tabular-nums ${
                   isSel ? 'bg-white/20 text-white' : 'bg-white text-gray-500 border border-gray-200'
                 }">${pDone}/${pSubs.length}</span>
